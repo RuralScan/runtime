@@ -78,7 +78,6 @@ The reader checks package inventory, file hashes and exact accepted-row provenan
 It returns the selected record unchanged. Missing, withdrawn, held or stale records
 cannot become runtime values, and there is no nearest-context or historical fallback.
 Packages may contain only some cells: consumers must explicitly report missing accepted
-outputs. Withdrawal provenance remains readable. Existing pinned recipe-store APIs
-remain historical consumers; they do not confer AI scientific acceptance on old rows.
+outputs. Withdrawal provenance remains readable.
 This reader supplies accepted scientific values to consumers; it does not add a new
 geospatial calculation or perform fresh scientific synthesis.
