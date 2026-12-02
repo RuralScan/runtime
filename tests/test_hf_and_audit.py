@@ -255,7 +255,7 @@ def fake_ee(monkeypatch):
     monkeypatch.setattr(gee, "load_worldcover_shares", shares)
 
     def image(spec, g, **k):                  # every single-image variable goes through one loader
-        calls.append(f"viirs{spec.params['year']}" if spec.derive == "annual_composite" else spec.id)
+        calls.append(f"viirs{spec.params.get('year')}" if spec.derive == "annual_composite" else spec.id)
         return np.full(shape_of(g), 0.5)
 
     monkeypatch.setattr(gee, "load_gee_image", image)

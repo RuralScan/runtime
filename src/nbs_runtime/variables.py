@@ -1,9 +1,9 @@
-"""The variables we can look at for an area, with the group they belong to and where each one comes from.
+"""The variables we can look at for an area: where each one is read from, and how it is shown.
 
-The catalog is the single place that says what a variable is, which group and subgroup it sits in, its unit,
-where it is read from and what range of values is plausible. Groups follow how CIAT organises the variables
-(its `group_id`: climatic, edaphic, topographic, land use, socio-economic, governance, infrastructure),
-collected under four headings that read naturally in a notebook.
+Where a variable comes from (its dataset, band and unit conversion) is in `config/variables.toml`, so the data
+behind a variable can be swapped without touching code. How it is shown (label, group, colours, plausible range)
+is in `DISPLAY` below. Groups follow how CIAT organises the variables (its `group_id`), collected under four
+headings that read naturally in a notebook.
 
 The role a variable plays in CIAT's package (a score, a gate, a mask, an operational scenario) is NOT written
 here: it is read from the pinned package at run time (`contract_roles`), because those roles change when
@@ -11,9 +11,11 @@ CIAT publishes a new version.
 """
 from __future__ import annotations
 
+import tomllib
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 GROUPS = ("Climate variables", "Soil", "Terrain and land", "Project risk")
@@ -38,20 +40,21 @@ DRAINAGE_LABELS = {
 }
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class VarSpec:
-    """One variable: what it is, and everything needed to load it. Swap a dataset by editing its entry."""
+    """One variable: how to load it (from config/variables.toml) and how to show it (DISPLAY)."""
     id: str
     label: str
     group: str
     subgroup: str
     unit: str
     source: str                        # GEE or FILE
-    path: str                          # Earth Engine asset id, or file path inside the dataset
+    path: str                          # Earth Engine asset id, or file path
     dataset: str                       # a name people recognise
-    native_m: float                    # native resolution of the source, metres
+    native_m: float | None = None      # native resolution of the source, metres; needed for Earth Engine
     band: str | None = None
     scale: float = 1.0                 # stored value x scale = value in `unit`
+    stored_unit: str | None = None     # the unit the data is stored in, when it is not `unit`
     resample: str = "average"          # rasterio name: "average" for continuous values, "mode" for class ids
     derive: str | None = None          # named derivation step (data/variables_loader.py); None = read as is
     params: Mapping[str, Any] = field(default_factory=dict)    # extra inputs of the derivation step
@@ -67,73 +70,181 @@ class VarSpec:
         return self.native_m / METRES_PER_DEGREE
 
 
-CATALOG: tuple[VarSpec, ...] = (
-    # ---------------- Climate variables ----------------
-    VarSpec("annual_precipitation", "Annual precipitation", "Climate variables", "Rainfall and temperature",
-            "mm/year", FILE, HF + "raw/worldclim_v2_bioclim_precip/wc2.1_30s_bio_12.tif", "WorldClim 2.1, BIO12", 1000,
-            cmap="Blues", plausible=(0.0, 6000.0),
-            note="1970-2000 average. CIAT's default binding for this variable points to CHELSA; this is the "
+# How each variable is shown. A variable that is only in config/variables.toml gets plain defaults.
+# note: label and unit belong to the evidence variable list (VONT); read them from there once the runtime can.
+DISPLAY: dict[str, dict[str, Any]] = {
+    "annual_precipitation": {
+        "label": "Annual precipitation",
+        "group": "Climate variables",
+        "subgroup": "Rainfall and temperature",
+        "unit": "mm/year",
+        "dataset": "WorldClim 2.1, BIO12",
+        "cmap": "Blues",
+        "plausible": (0.0, 6000.0),
+        "note": ("1970-2000 average. CIAT's default binding for this variable points to CHELSA; this is the "
                  "WorldClim file hosted in the dataset. Confirm which one the policy should use."),
-    VarSpec("mean_annual_temperature", "Mean annual temperature", "Climate variables", "Rainfall and temperature",
-            "degC", FILE, HF + "raw/worldclim_v2_bioclim_temp/wc2.1_30s_bio_1.tif", "WorldClim 2.1, BIO1", 1000,
-            cmap="coolwarm", plausible=(-15.0, 35.0),
-            note="1970-2000 average. CIAT's default binding points to CHELSA; this is the WorldClim file."),
-    VarSpec("aridity_index", "Aridity index", "Climate variables", "Dryness",
-            "dimensionless", FILE, HF + "raw/global_aridity_index_v3/ai_v31_yr.tif", "Global Aridity Index v3.1", 1000,
-            scale=0.0001, cmap="RdYlBu", plausible=(0.0, 3.0),
-            note="Stored as integers x 10,000; multiplied by 0.0001 here. Low values are dry, high are humid."),
-    # ---------------- Soil ----------------
-    VarSpec("soil_ph", "Soil pH, 0-30 cm", "Soil", "Fertility", "pH units", GEE,
-            "projects/soilgrids-isric/phh2o_mean", "SoilGrids 2.0", 250, scale=0.1,
-            derive="soilgrids_0_30", params={"variable": "phh2o"}, cmap="RdYlGn", plausible=(3.0, 10.0),
-            note="Three depths, converted once (pH x 10 to pH) and weighted by layer thickness."),
-    VarSpec("soil_organic_carbon", "Soil organic carbon, 0-30 cm", "Soil", "Fertility", "g/kg", GEE,
-            "projects/soilgrids-isric/soc_mean", "SoilGrids 2.0", 250, scale=0.1,
-            derive="soilgrids_0_30", params={"variable": "soc"}, cmap="copper", plausible=(0.0, 600.0),
-            note="Three depths, converted once (dg/kg x 0.1 to g/kg) and weighted by layer thickness."),
-    VarSpec("soil_drainage", "Soil drainage class", "Soil", "Water", "class 1-7", FILE,
-            HF + "raw/hwsd_v2/HWSD2.bil", "HWSD v2", 1000, resample="mode",
-            derive="hwsd_drainage", params={"sqlite": HF + "raw/hwsd_v2/HWSD2.sqlite"}, cmap="YlGnBu",
-            kind="categorical", plausible=(1.0, 7.0), class_labels=DRAINAGE_LABELS,
-            note="The raster holds soil-unit ids; the drainage class comes from the attribute database, "
-                 "taking the dominant soil of each unit."),
-    # ---------------- Terrain and land ----------------
-    VarSpec("slope", "Slope", "Terrain and land", "Topography", "degrees", GEE, "USGS/SRTMGL1_003", "SRTM",
-            ARCSEC_M, band="elevation", derive="slope", cmap="terrain", plausible=(0.0, 90.0), cost="slow",
-            note="Derived at the native 30 m scale and only then averaged to the grid."),
-    VarSpec("land_cover", "Land cover (dominant class)", "Terrain and land", "Land cover and vegetation",
-            "class", GEE, "ESA/WorldCover/v200", "ESA WorldCover 2021", 10, band="Map", derive="class_shares",
-            cmap="tab20", kind="categorical", class_labels=LAND_COVER_LABELS, cost="slow",
-            note="Shows the class with the largest share in each cell. The host gate uses the share of each "
-                 "class, not the dominant one."),
-    VarSpec("tree_canopy_cover", "Tree canopy cover", "Terrain and land", "Land cover and vegetation",
-            "percent", GEE, "UMD/hansen/global_forest_change_2023_v1_11", "Hansen Global Forest Change (treecover2000)",
-            ARCSEC_M, band="treecover2000", cmap="Greens", plausible=(0.0, 100.0), cost="slow",
-            note="Canopy cover in the year 2000. Newer versions of the asset exist; this is the one in CIAT's registry."),
-    # ---------------- Project risk ----------------
-    VarSpec("accessibility_travel_time", "Travel time to the nearest city", "Project risk", "Access and energy",
-            "minutes", GEE, "Oxford/MAP/accessibility_to_cities_2015_v1_0", "Oxford MAP accessibility 2015",
-            30 * ARCSEC_M, band="accessibility", cmap="magma", plausible=(0.0, 20000.0),
-            note="Raw minutes. Any transformation to a 0-1 scale belongs to the function that uses it."),
-    VarSpec("distance_to_road", "Distance to the nearest road", "Project risk", "Access and energy", "km",
-            FILE, HF + "raw/osm_road_network/gis_osm_roads_free_1.shp", "OpenStreetMap roads (Geofabrik)", 100,
-            derive="distance_to_lines", cmap="YlOrRd", plausible=(0.0, 500.0),
-            note="Straight-line distance to the nearest road of any class, in a local metric projection. "
-                 "The file covers Haiti and the Dominican Republic."),
-    VarSpec("electrification_index", "Night-time light (electrification proxy)", "Project risk", "Access and energy",
-            "nW/cm2/sr", GEE, "NOAA/VIIRS/DNB/ANNUAL_V21", "VIIRS annual night-time lights", 15 * ARCSEC_M,
-            band="average", derive="annual_composite", params={"year": None}, cmap="inferno",
-            plausible=(0.0, 500.0),
-            note="Most rural land is near 0 and cities stand out. By default it uses the latest year the asset has; "
-                 "set VIIRS_YEAR to choose another."),
-    VarSpec("protected_area_status", "Share of the cell inside a protected area", "Project risk",
-            "Legal and protection", "share 0-1", GEE, "WCMC/WDPA/current/polygons",
-            "WDPA (World Database on Protected Areas)", 30, derive="polygon_share", cmap="Purples",
-            plausible=(0.0, 1.0), cost="slow",
-            note="Context only. CIAT states that a protected-area category alone does not establish a legal "
+    },
+    "mean_annual_temperature": {
+        "label": "Mean annual temperature",
+        "group": "Climate variables",
+        "subgroup": "Rainfall and temperature",
+        "unit": "degC",
+        "dataset": "WorldClim 2.1, BIO1",
+        "cmap": "coolwarm",
+        "plausible": (-15.0, 35.0),
+        "note": ("1970-2000 average. CIAT's default binding points to CHELSA; this is the WorldClim file."),
+    },
+    "aridity_index": {
+        "label": "Aridity index",
+        "group": "Climate variables",
+        "subgroup": "Dryness",
+        "unit": "dimensionless",
+        "dataset": "Global Aridity Index v3.1",
+        "cmap": "RdYlBu",
+        "plausible": (0.0, 3.0),
+        "note": ("Stored as integers x 10,000; multiplied by 0.0001 here. Low values are dry, high are humid."),
+    },
+    "soil_ph": {
+        "label": "Soil pH, 0-30 cm",
+        "group": "Soil",
+        "subgroup": "Fertility",
+        "unit": "pH units",
+        "dataset": "SoilGrids 2.0",
+        "cmap": "RdYlGn",
+        "plausible": (3.0, 10.0),
+        "note": ("Three depths, converted once (pH x 10 to pH) and weighted by layer thickness."),
+    },
+    "soil_organic_carbon": {
+        "label": "Soil organic carbon, 0-30 cm",
+        "group": "Soil",
+        "subgroup": "Fertility",
+        "unit": "g/kg",
+        "dataset": "SoilGrids 2.0",
+        "cmap": "copper",
+        "plausible": (0.0, 600.0),
+        "note": ("Three depths, converted once (dg/kg x 0.1 to g/kg) and weighted by layer thickness."),
+    },
+    "soil_drainage": {
+        "label": "Soil drainage class",
+        "group": "Soil",
+        "subgroup": "Water",
+        "unit": "class 1-7",
+        "dataset": "HWSD v2",
+        "cmap": "YlGnBu",
+        "kind": "categorical",
+        "plausible": (1.0, 7.0),
+        "class_labels": DRAINAGE_LABELS,
+        "note": ("The raster holds soil-unit ids; the drainage class comes from the attribute database, taking the "
+                 "dominant soil of each unit."),
+    },
+    "slope": {
+        "label": "Slope",
+        "group": "Terrain and land",
+        "subgroup": "Topography",
+        "unit": "degrees",
+        "dataset": "SRTM",
+        "cmap": "terrain",
+        "plausible": (0.0, 90.0),
+        "cost": "slow",
+        "note": ("Derived at the native 30 m scale and only then averaged to the grid."),
+    },
+    "land_cover": {
+        "label": "Land cover (dominant class)",
+        "group": "Terrain and land",
+        "subgroup": "Land cover and vegetation",
+        "unit": "class",
+        "dataset": "ESA WorldCover 2021",
+        "cmap": "tab20",
+        "kind": "categorical",
+        "class_labels": LAND_COVER_LABELS,
+        "cost": "slow",
+        "note": ("Shows the class with the largest share in each cell. The host gate uses the share of each class, "
+                 "not the dominant one."),
+    },
+    "tree_canopy_cover": {
+        "label": "Tree canopy cover",
+        "group": "Terrain and land",
+        "subgroup": "Land cover and vegetation",
+        "unit": "percent",
+        "dataset": "Hansen Global Forest Change (treecover2000)",
+        "cmap": "Greens",
+        "plausible": (0.0, 100.0),
+        "cost": "slow",
+        "note": ("Canopy cover in the year 2000. Newer versions of the asset exist; this is the one in CIAT's "
+                 "registry."),
+    },
+    "accessibility_travel_time": {
+        "label": "Travel time to the nearest city",
+        "group": "Project risk",
+        "subgroup": "Access and energy",
+        "unit": "minutes",
+        "dataset": "Oxford MAP accessibility 2015",
+        "cmap": "magma",
+        "plausible": (0.0, 20000.0),
+        "note": ("Raw minutes. Any transformation to a 0-1 scale belongs to the function that uses it."),
+    },
+    "distance_to_road": {
+        "label": "Distance to the nearest road",
+        "group": "Project risk",
+        "subgroup": "Access and energy",
+        "unit": "km",
+        "dataset": "OpenStreetMap roads (Geofabrik)",
+        "cmap": "YlOrRd",
+        "plausible": (0.0, 500.0),
+        "note": ("Straight-line distance to the nearest road of any class, in a local metric projection. The file "
+                 "covers Haiti and the Dominican Republic."),
+    },
+    "electrification_index": {
+        "label": "Night-time light (electrification proxy)",
+        "group": "Project risk",
+        "subgroup": "Access and energy",
+        "unit": "nW/cm2/sr",
+        "dataset": "VIIRS annual night-time lights",
+        "cmap": "inferno",
+        "plausible": (0.0, 500.0),
+        "note": ("Most rural land is near 0 and cities stand out. By default it uses the latest year the asset "
+                 "has; set VIIRS_YEAR to choose another."),
+    },
+    "protected_area_status": {
+        "label": "Share of the cell inside a protected area",
+        "group": "Project risk",
+        "subgroup": "Legal and protection",
+        "unit": "share 0-1",
+        "dataset": "WDPA (World Database on Protected Areas)",
+        "cmap": "Purples",
+        "plausible": (0.0, 1.0),
+        "cost": "slow",
+        "note": ("Context only. CIAT states that a protected-area category alone does not establish a legal "
                  "exclusion: that needs an assessed rule."),
-)
+    },
+}
 
+CONFIG = Path(__file__).resolve().parents[2] / "config" / "variables.toml"
+_LOAD_KEYS = ("source", "band", "resolution_m", "resolution_arcsec", "stored_unit", "scale", "resample", "derive")
+
+
+def read_catalog(path: Path | str = CONFIG) -> tuple[VarSpec, ...]:
+    """The variables in a config file (config/variables.toml), each with how it is shown."""
+    specs = []
+    for var_id, entry in tomllib.loads(Path(path).read_text(encoding="utf-8")).items():
+        source = entry["source"]
+        is_gee = source.startswith("gee:")
+        native_m = entry.get("resolution_m", entry.get("resolution_arcsec", 0) * ARCSEC_M) or None
+        if is_gee and native_m is None:
+            raise ValueError(f"{var_id}: an Earth Engine source needs resolution_m or resolution_arcsec")
+        if "stored_unit" in entry and "scale" not in entry:
+            raise ValueError(f"{var_id}: stored_unit {entry['stored_unit']!r} needs a scale to reach the variable's unit")
+        show = {"label": var_id.replace("_", " ").capitalize(), "group": "Other", "subgroup": "Other", "unit": "",
+                "dataset": source, **DISPLAY.get(var_id, {})}
+        specs.append(VarSpec(
+            id=var_id, source=GEE if is_gee else FILE, path=source.removeprefix("gee:"), native_m=native_m,
+            band=entry.get("band"), scale=entry.get("scale", 1.0), stored_unit=entry.get("stored_unit"),
+            resample=entry.get("resample", "average"), derive=entry.get("derive"),
+            params={k: v for k, v in entry.items() if k not in _LOAD_KEYS}, **show))
+    return tuple(specs)
+
+
+CATALOG: tuple[VarSpec, ...] = read_catalog()
 BY_ID: dict[str, VarSpec] = {v.id: v for v in CATALOG}
 
 
@@ -141,7 +252,7 @@ def by_group() -> dict[str, dict[str, list[VarSpec]]]:
     """{group: {subgroup: [variables]}} in catalog order."""
     out: dict[str, dict[str, list[VarSpec]]] = {g: {} for g in GROUPS}
     for v in CATALOG:
-        out[v.group].setdefault(v.subgroup, []).append(v)
+        out.setdefault(v.group, {}).setdefault(v.subgroup, []).append(v)
     return out
 
 

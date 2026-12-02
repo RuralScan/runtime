@@ -380,7 +380,7 @@ def _slope(spec: VarSpec, grid: Grid):
 
 
 def _annual_composite(spec: VarSpec, grid: Grid):
-    """One year of an annual collection. params["year"] None means the latest year the asset has."""
+    """One year of an annual collection. Without a `year` it is the latest year the asset has."""
     import ee
 
     years = collection_years(spec.path)
