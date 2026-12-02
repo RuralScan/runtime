@@ -95,3 +95,13 @@ def test_the_config_refuses_a_stored_unit_without_a_scale_and_earth_engine_witho
     cfg.write_text('[x]\nsource = "gee:A/B"\n')
     with pytest.raises(ValueError, match="resolution"):
         V.read_catalog(cfg)
+
+
+def test_a_misspelt_derive_step_is_reported_not_ignored(tmp_path):
+    from nbs_runtime.data.variables_loader import LoadContext, load_variable
+    from nbs_runtime.grid import Grid
+    cfg = tmp_path / "variables.toml"
+    cfg.write_text('[x]\nsource = "a.tif"\nderive = "slop"\n')
+    (spec,) = V.read_catalog(cfg)
+    data = load_variable(spec, LoadContext(grid=Grid.from_bbox((-73.0, 18.0, -72.0, 19.0), 5000)))
+    assert not data.ok and "unknown derive step 'slop'" in data.error and "slope" in data.error
