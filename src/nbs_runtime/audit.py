@@ -101,7 +101,7 @@ def describe(a: Audit) -> str:
              f"  group:             {s.group} > {s.subgroup}",
              f"  dataset:           {s.dataset}",
              f"  origin:            {a.origin or 'not loaded'}" + ("  (SYNTHETIC)" if a.synthetic else ""),
-             f"  native resolution: {s.native_m} m"]
+             *([f"  native resolution: {s.native_m} m"] if s.native_m else [])]
     if a.values is None:
         lines.append(f"  NOT LOADED: {a.error}")
         return "\n".join(lines)

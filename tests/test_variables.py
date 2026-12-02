@@ -80,20 +80,17 @@ def test_a_variable_needs_only_a_source_line_in_the_config(tmp_path):
 
 def test_band_is_separate_and_extra_keys_go_to_the_derive_step(tmp_path):
     cfg = tmp_path / "variables.toml"
-    cfg.write_text('[x]\nsource = "gee:A/B"\nband = "b1"\nresolution_arcsec = 1\nderive = "annual_composite"\nyear = 2020\n')
+    cfg.write_text('[x]\nsource = "gee:A/B"\nband = "b1"\nderive = "annual_composite"\nyear = 2020\n')
     (spec,) = V.read_catalog(cfg)
     assert (spec.source, spec.path, spec.band, spec.params) == (V.GEE, "A/B", "b1", {"year": 2020})
-    assert spec.native_m == V.ARCSEC_M
+    assert spec.native_m is None
 
 
-def test_the_config_refuses_a_stored_unit_without_a_scale_and_earth_engine_without_a_resolution(tmp_path):
+def test_the_config_refuses_a_stored_unit_without_a_scale(tmp_path):
     import pytest
     cfg = tmp_path / "variables.toml"
     cfg.write_text('[x]\nsource = "a.tif"\nstored_unit = "pH x 10"\n')
     with pytest.raises(ValueError, match="needs a scale"):
-        V.read_catalog(cfg)
-    cfg.write_text('[x]\nsource = "gee:A/B"\n')
-    with pytest.raises(ValueError, match="resolution"):
         V.read_catalog(cfg)
 
 

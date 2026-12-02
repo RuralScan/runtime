@@ -3,32 +3,28 @@
 #
 #   source        "gee:<asset id>" for Earth Engine. Anything else is a file: hf://, s3://, https:// or a local path.
 #   band          the band to read, when the source has more than one.
-#   resolution_m  native pixel size in metres (or resolution_arcsec). Needed for Earth Engine sources.
 #   stored_unit   the unit the data is stored in, when it differs from the variable's unit. Then `scale` is needed:
 #   scale         stored value x scale = value in the variable's unit.
 #   resample      "average" (default) or "mode" for class ids, when a file is read onto the grid.
 #   derive        a named calculation, when the variable is computed from the source and not read as it is.
 #                 Any other key is an input of that calculation.
+#   resolution_m  rarely needed: the native pixel size in metres, if Earth Engine reports it wrongly for an asset.
 
 # ---- Climate ----
 [annual_precipitation]
 source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/worldclim_v2_bioclim_precip/wc2.1_30s_bio_12.tif"
-resolution_m = 1000
 
 [mean_annual_temperature]
 source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/worldclim_v2_bioclim_temp/wc2.1_30s_bio_1.tif"
-resolution_m = 1000
 
 [aridity_index]
 source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/global_aridity_index_v3/ai_v31_yr.tif"
-resolution_m = 1000
 stored_unit = "index x 10000"
 scale = 0.0001
 
 # ---- Soil ----
 [soil_ph]
 source = "gee:projects/soilgrids-isric/phh2o_mean"
-resolution_m = 250
 stored_unit = "pH x 10"
 scale = 0.1
 derive = "soilgrids_0_30"      # three depths, weighted by layer thickness
@@ -36,7 +32,6 @@ variable = "phh2o"
 
 [soil_organic_carbon]
 source = "gee:projects/soilgrids-isric/soc_mean"
-resolution_m = 250
 stored_unit = "dg/kg"
 scale = 0.1
 derive = "soilgrids_0_30"
@@ -44,7 +39,6 @@ variable = "soc"
 
 [soil_drainage]
 source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/hwsd_v2/HWSD2.bil"
-resolution_m = 1000
 resample = "mode"
 derive = "hwsd_drainage"       # soil-unit ids looked up in the attribute database
 sqlite = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/hwsd_v2/HWSD2.sqlite"
@@ -53,38 +47,31 @@ sqlite = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/hwsd_v2/HWSD2.sqlite"
 [slope]
 source = "gee:USGS/SRTMGL1_003"
 band = "elevation"
-resolution_arcsec = 1
 derive = "slope"               # computed from elevation at the native scale, then averaged
 
 [land_cover]
 source = "gee:ESA/WorldCover/v200"
 band = "Map"
-resolution_m = 10
 derive = "class_shares"        # the share of each class in a cell
 
 [tree_canopy_cover]
 source = "gee:UMD/hansen/global_forest_change_2023_v1_11"
 band = "treecover2000"
-resolution_arcsec = 1
 
 # ---- Project risk ----
 [accessibility_travel_time]
 source = "gee:Oxford/MAP/accessibility_to_cities_2015_v1_0"
 band = "accessibility"
-resolution_arcsec = 30
 
 [distance_to_road]
 source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/osm_road_network/gis_osm_roads_free_1.shp"
-resolution_m = 100
 derive = "distance_to_lines"   # straight-line distance to the nearest line, in km
 
 [electrification_index]
 source = "gee:NOAA/VIIRS/DNB/ANNUAL_V21"
 band = "average"
-resolution_arcsec = 15
 derive = "annual_composite"    # one year of the collection; add `year = 2023` to choose, else the latest
 
 [protected_area_status]
 source = "gee:WCMC/WDPA/current/polygons"
-resolution_m = 30
 derive = "polygon_share"       # the share of each cell inside a polygon

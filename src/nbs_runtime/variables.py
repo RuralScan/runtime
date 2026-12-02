@@ -51,7 +51,7 @@ class VarSpec:
     source: str                        # GEE or FILE
     path: str                          # Earth Engine asset id, or file path
     dataset: str                       # a name people recognise
-    native_m: float | None = None      # native resolution of the source, metres; needed for Earth Engine
+    native_m: float | None = None      # native pixel size in metres, only when set by hand; else see gee.native_m
     band: str | None = None
     scale: float = 1.0                 # stored value x scale = value in `unit`
     stored_unit: str | None = None     # the unit the data is stored in, when it is not `unit`
@@ -64,10 +64,6 @@ class VarSpec:
     class_labels: Mapping[int, str] | None = None
     cost: str = "fast"                 # "fast" or "slow" (reads 30 m or 10 m data in Earth Engine)
     note: str = ""
-
-    @property
-    def native_deg(self) -> float:
-        return self.native_m / METRES_PER_DEGREE
 
 
 # How each variable is shown. A variable that is only in config/variables.toml gets plain defaults.
@@ -220,7 +216,7 @@ DISPLAY: dict[str, dict[str, Any]] = {
 }
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "variables.toml"
-_LOAD_KEYS = ("source", "band", "resolution_m", "resolution_arcsec", "stored_unit", "scale", "resample", "derive")
+_LOAD_KEYS = ("source", "band", "resolution_m", "stored_unit", "scale", "resample", "derive")
 
 
 def read_catalog(path: Path | str = CONFIG) -> tuple[VarSpec, ...]:
@@ -229,15 +225,13 @@ def read_catalog(path: Path | str = CONFIG) -> tuple[VarSpec, ...]:
     for var_id, entry in tomllib.loads(Path(path).read_text(encoding="utf-8")).items():
         source = entry["source"]
         is_gee = source.startswith("gee:")
-        native_m = entry.get("resolution_m", entry.get("resolution_arcsec", 0) * ARCSEC_M) or None
-        if is_gee and native_m is None:
-            raise ValueError(f"{var_id}: an Earth Engine source needs resolution_m or resolution_arcsec")
         if "stored_unit" in entry and "scale" not in entry:
             raise ValueError(f"{var_id}: stored_unit {entry['stored_unit']!r} needs a scale to reach the variable's unit")
         show = {"label": var_id.replace("_", " ").capitalize(), "group": "Other", "subgroup": "Other", "unit": "",
                 "dataset": source, **DISPLAY.get(var_id, {})}
         specs.append(VarSpec(
-            id=var_id, source=GEE if is_gee else FILE, path=source.removeprefix("gee:"), native_m=native_m,
+            id=var_id, source=GEE if is_gee else FILE, path=source.removeprefix("gee:"),
+            native_m=entry.get("resolution_m"),
             band=entry.get("band"), scale=entry.get("scale", 1.0), stored_unit=entry.get("stored_unit"),
             resample=entry.get("resample", "average"), derive=entry.get("derive"),
             params={k: v for k, v in entry.items() if k not in _LOAD_KEYS}, **show))
