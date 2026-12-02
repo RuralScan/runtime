@@ -124,6 +124,7 @@ _STEPS = {
     "hwsd_drainage": _hwsd_drainage, "distance_to_lines": _distance_to_lines,
 }
 _SOURCES = {FILE: _file, GEE: _gee}
+STEP_NAMES = {*_STEPS, *gee.IMAGE_STEPS}        # includes None: read the source as it is
 
 
 def load_variable(spec: VarSpec, ctx: LoadContext) -> VariableData:
@@ -132,9 +133,8 @@ def load_variable(spec: VarSpec, ctx: LoadContext) -> VariableData:
         values = synthetic_variable(spec, ctx.grid, ctx.seed)
         return VariableData(spec, values, "synthetic", ["SYNTHETIC: a pipeline test, not real data"], synthetic=True)
     try:
-        if spec.derive not in (None, *_STEPS, *gee.IMAGE_STEPS):   # a misspelt step must not fall back to a plain read
-            known = sorted(k for k in {*_STEPS, *gee.IMAGE_STEPS} if k)
-            raise ValueError(f"unknown derive step {spec.derive!r}; the steps are {', '.join(known)}")
+        if spec.derive not in STEP_NAMES:      # a misspelt step must not fall back to a plain read
+            raise ValueError(f"unknown derive step {spec.derive!r}; the steps are {', '.join(sorted(STEP_NAMES - {None}))}")
         data = _STEPS.get(spec.derive, _SOURCES[spec.source])(spec, ctx)
     except Exception as exc:        # noqa: BLE001
         # Earth Engine raises its own exception types (not OSError or ValueError), and a failure of one variable

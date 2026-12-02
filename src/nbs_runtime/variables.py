@@ -24,10 +24,7 @@ GROUPS = ("Climate variables", "Soil", "Terrain and land", "Project risk")
 GEE = "gee"      # an Earth Engine asset
 FILE = "file"    # a file: hf://datasets/..., s3://, https://, or a local path; a local copy wins (DataSpec.order)
 
-HF = "hf://datasets/dagudelo30/nbs-ruralscan-data/"   # Diego's mirror of the file datasets
-
 METRES_PER_DEGREE = 111_320                # one degree at the equator
-ARCSEC_M = METRES_PER_DEGREE / 3600       # one arc-second at the equator, for datasets on an arc-second grid
 
 LAND_COVER_LABELS = {
     10: "Tree cover", 20: "Shrubland", 30: "Grassland", 40: "Cropland", 50: "Built-up",
@@ -54,7 +51,6 @@ class VarSpec:
     native_m: float | None = None      # native pixel size in metres, only when set by hand; else see gee.native_m
     band: str | None = None
     scale: float = 1.0                 # stored value x scale = value in `unit`
-    stored_unit: str | None = None     # the unit the data is stored in, when it is not `unit`
     resample: str = "average"          # rasterio name: "average" for continuous values, "mode" for class ids
     derive: str | None = None          # named derivation step (data/variables_loader.py); None = read as is
     params: Mapping[str, Any] = field(default_factory=dict)    # extra inputs of the derivation step
@@ -63,7 +59,6 @@ class VarSpec:
     plausible: tuple[float, float] | None = None
     class_labels: Mapping[int, str] | None = None
     cost: str = "fast"                 # "fast" or "slow" (reads 30 m or 10 m data in Earth Engine)
-    note: str = ""
 
 
 # How each variable is shown. A variable that is only in config/variables.toml gets plain defaults.
@@ -77,8 +72,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "dataset": "WorldClim 2.1, BIO12",
         "cmap": "Blues",
         "plausible": (0.0, 6000.0),
-        "note": ("1970-2000 average. CIAT's default binding for this variable points to CHELSA; this is the "
-                 "WorldClim file hosted in the dataset. Confirm which one the policy should use."),
     },
     "mean_annual_temperature": {
         "label": "Mean annual temperature",
@@ -88,7 +81,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "dataset": "WorldClim 2.1, BIO1",
         "cmap": "coolwarm",
         "plausible": (-15.0, 35.0),
-        "note": ("1970-2000 average. CIAT's default binding points to CHELSA; this is the WorldClim file."),
     },
     "aridity_index": {
         "label": "Aridity index",
@@ -98,7 +90,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "dataset": "Global Aridity Index v3.1",
         "cmap": "RdYlBu",
         "plausible": (0.0, 3.0),
-        "note": ("Stored as integers x 10,000; multiplied by 0.0001 here. Low values are dry, high are humid."),
     },
     "soil_ph": {
         "label": "Soil pH, 0-30 cm",
@@ -108,7 +99,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "dataset": "SoilGrids 2.0",
         "cmap": "RdYlGn",
         "plausible": (3.0, 10.0),
-        "note": ("Three depths, converted once (pH x 10 to pH) and weighted by layer thickness."),
     },
     "soil_organic_carbon": {
         "label": "Soil organic carbon, 0-30 cm",
@@ -118,7 +108,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "dataset": "SoilGrids 2.0",
         "cmap": "copper",
         "plausible": (0.0, 600.0),
-        "note": ("Three depths, converted once (dg/kg x 0.1 to g/kg) and weighted by layer thickness."),
     },
     "soil_drainage": {
         "label": "Soil drainage class",
@@ -130,8 +119,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "kind": "categorical",
         "plausible": (1.0, 7.0),
         "class_labels": DRAINAGE_LABELS,
-        "note": ("The raster holds soil-unit ids; the drainage class comes from the attribute database, taking the "
-                 "dominant soil of each unit."),
     },
     "slope": {
         "label": "Slope",
@@ -142,7 +129,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "terrain",
         "plausible": (0.0, 90.0),
         "cost": "slow",
-        "note": ("Derived at the native 30 m scale and only then averaged to the grid."),
     },
     "land_cover": {
         "label": "Land cover (dominant class)",
@@ -154,8 +140,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "kind": "categorical",
         "class_labels": LAND_COVER_LABELS,
         "cost": "slow",
-        "note": ("Shows the class with the largest share in each cell. The host gate uses the share of each class, "
-                 "not the dominant one."),
     },
     "tree_canopy_cover": {
         "label": "Tree canopy cover",
@@ -166,8 +150,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "Greens",
         "plausible": (0.0, 100.0),
         "cost": "slow",
-        "note": ("Canopy cover in the year 2000. Newer versions of the asset exist; this is the one in CIAT's "
-                 "registry."),
     },
     "accessibility_travel_time": {
         "label": "Travel time to the nearest city",
@@ -177,7 +159,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "dataset": "Oxford MAP accessibility 2015",
         "cmap": "magma",
         "plausible": (0.0, 20000.0),
-        "note": ("Raw minutes. Any transformation to a 0-1 scale belongs to the function that uses it."),
     },
     "distance_to_road": {
         "label": "Distance to the nearest road",
@@ -187,8 +168,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "dataset": "OpenStreetMap roads (Geofabrik)",
         "cmap": "YlOrRd",
         "plausible": (0.0, 500.0),
-        "note": ("Straight-line distance to the nearest road of any class, in a local metric projection. The file "
-                 "covers Haiti and the Dominican Republic."),
     },
     "electrification_index": {
         "label": "Night-time light (electrification proxy)",
@@ -198,8 +177,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "dataset": "VIIRS annual night-time lights",
         "cmap": "inferno",
         "plausible": (0.0, 500.0),
-        "note": ("Most rural land is near 0 and cities stand out. By default it uses the latest year the asset "
-                 "has; set VIIRS_YEAR to choose another."),
     },
     "protected_area_status": {
         "label": "Share of the cell inside a protected area",
@@ -210,8 +187,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "Purples",
         "plausible": (0.0, 1.0),
         "cost": "slow",
-        "note": ("Context only. CIAT states that a protected-area category alone does not establish a legal "
-                 "exclusion: that needs an assessed rule."),
     },
 }
 
@@ -231,8 +206,7 @@ def read_catalog(path: Path | str = CONFIG) -> tuple[VarSpec, ...]:
                 "dataset": source, **DISPLAY.get(var_id, {})}
         specs.append(VarSpec(
             id=var_id, source=GEE if is_gee else FILE, path=source.removeprefix("gee:"),
-            native_m=entry.get("resolution_m"),
-            band=entry.get("band"), scale=entry.get("scale", 1.0), stored_unit=entry.get("stored_unit"),
+            native_m=entry.get("resolution_m"), band=entry.get("band"), scale=entry.get("scale", 1.0),
             resample=entry.get("resample", "average"), derive=entry.get("derive"),
             params={k: v for k, v in entry.items() if k not in _LOAD_KEYS}, **show))
     return tuple(specs)

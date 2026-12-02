@@ -11,6 +11,7 @@
 #   resolution_m  rarely needed: the native pixel size in metres, if Earth Engine reports it wrongly for an asset.
 
 # ---- Climate ----
+# WorldClim 2.1, 1970-2000 average. CIAT's default binding for these two points to CHELSA.
 [annual_precipitation]
 source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/worldclim_v2_bioclim_precip/wc2.1_30s_bio_12.tif"
 
@@ -54,6 +55,7 @@ source = "gee:ESA/WorldCover/v200"
 band = "Map"
 derive = "class_shares"        # the share of each class in a cell
 
+# canopy cover in the year 2000; newer versions of the asset exist
 [tree_canopy_cover]
 source = "gee:UMD/hansen/global_forest_change_2023_v1_11"
 band = "treecover2000"
@@ -63,6 +65,7 @@ band = "treecover2000"
 source = "gee:Oxford/MAP/accessibility_to_cities_2015_v1_0"
 band = "accessibility"
 
+# this file covers Haiti and the Dominican Republic only
 [distance_to_road]
 source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/osm_road_network/gis_osm_roads_free_1.shp"
 derive = "distance_to_lines"   # straight-line distance to the nearest line, in km
@@ -72,6 +75,7 @@ source = "gee:NOAA/VIIRS/DNB/ANNUAL_V21"
 band = "average"
 derive = "annual_composite"    # one year of the collection; add `year = 2023` to choose, else the latest
 
+# context only: a protected-area category alone does not establish a legal exclusion
 [protected_area_status]
 source = "gee:WCMC/WDPA/current/polygons"
 derive = "polygon_share"       # the share of each cell inside a polygon

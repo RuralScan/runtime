@@ -16,6 +16,7 @@ from nbs_runtime.simulate import build_level_space, simulate
 GRID = Grid.from_bbox((-74.5, 18.0, -71.6, 20.1), 5000)
 # native pixel sizes in degrees: SRTM 1 arc-second, SoilGrids 250 m, WorldCover 10 m
 SRTM_DEG, SOIL_DEG, COVER_DEG = 1 / 3600, 250 / V.METRES_PER_DEGREE, 10 / V.METRES_PER_DEGREE
+ARCSEC_M = V.METRES_PER_DEGREE / 3600      # one arc-second at the equator, in metres
 
 
 @pytest.fixture(scope="module")
@@ -153,7 +154,7 @@ def test_stitching_tiles_gives_the_same_array_as_one_request(monkeypatch):
 
 # ---- parallel requests, progress and the request plan ----
 
-PIXEL_M = {"USGS/SRTMGL1_003": V.ARCSEC_M, "ESA/WorldCover/v200": 10.0, "projects/soilgrids-isric/soc_mean": 250.0,
+PIXEL_M = {"USGS/SRTMGL1_003": ARCSEC_M, "ESA/WorldCover/v200": 10.0, "projects/soilgrids-isric/soc_mean": 250.0,
            "projects/soilgrids-isric/phh2o_mean": 250.0}
 
 
@@ -300,7 +301,7 @@ def _fake_ee(monkeypatch, years, bands=("average",)):
     fake.Image = lambda asset: Image()
     monkeypatch.setitem(sys.modules, "ee", fake)
     monkeypatch.setattr(gee, "load_image_band", lambda grid, img, native, label, **k: np.full(grid.shape, 0.5))
-    monkeypatch.setattr(gee, "_asset_scale_m", lambda path, band: 15 * V.ARCSEC_M)
+    monkeypatch.setattr(gee, "_asset_scale_m", lambda path, band: 15 * ARCSEC_M)
     return seen, EEException
 
 
