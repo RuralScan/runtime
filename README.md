@@ -11,11 +11,13 @@ partial terrain-and-soil index, not complete agroforestry suitability.
 ## Quickstart
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-python scripts/sync_upstream.py --check     # pinned CIAT files are intact
-pytest                                      # CIAT's 40 + 6 cases, plus our own checks
+uv sync                                            # .venv with the runtime and dev tools
+uv run python scripts/sync_upstream.py --check     # pinned CIAT files are intact
+uv run pytest                                      # CIAT's 40 + 6 cases, plus our own checks
+uv run ruff check .                                # lint (optional type check: uv run ty check)
 ```
+
+Notebooks: select `.venv` as the kernel (VS Code), or start Jupyter with `uv run --with jupyter jupyter lab`.
 
 ```python
 from pathlib import Path
@@ -31,14 +33,14 @@ settings, data source). It builds the run configuration, prints what is on hold,
 synthetic data to test the pipeline), computes CIAT's partial terrain-and-soil index, runs the ordinal simulation,
 compares both on maps and saves everything with a manifest to `runs/<fingerprint>/`.
 
-Earth Engine: `pip install -e ".[gee,viz]"` and authenticate once. The notebook works on a 250 m grid, has an
+Earth Engine: `uv sync --extra gee --extra viz` and authenticate once. The notebook works on a 250 m grid, has an
 optional quick check (section 3a) that pulls a small box and maps each layer, and saves every extracted layer in
 `cache/layers/` so Earth Engine is called once. See `docs/DESIGN.md` for why 250 m.
 
 `notebooks/02_variable_audit.ipynb` looks at the variables of an area one by one, in four groups (Climate variables, Soil, Terrain and
 land, Project risk): a map, a histogram, the range, the share with no data, and a CHECK line when something looks wrong. It reads the
 Hugging Face dataset (a local copy first, then only the window over the area) and Earth Engine. Install what it needs with
-`pip install -e ".[audit]"`; the notebook tells you if something is missing in the Python it runs in.
+`uv sync --extra audit`; the notebook tells you if something is missing in the Python it runs in.
 
 
 ## How it connects to CIAT
@@ -55,3 +57,28 @@ newer package see [docs/DESIGN.md](docs/DESIGN.md#updating-from-ciat).
 - Record the package pin, function fingerprints and decision references with every run.
 
 Contact: Diego Agudelo, d.agudelo@cgiar.org
+
+## Accepted AI scientific effects
+
+New T3/T6 scientific judgments are authored by AI and accepted in the
+[RuralScan/evidence synthesis workflow](https://github.com/RuralScan/evidence/blob/main/workflows/synthesis/README.md).
+Runtime does not infer direction, strength, confidence, context or weights. Use an
+accepted-effects package with an independently trusted manifest hash:
+
+```python
+from pathlib import Path
+from nbs_runtime.accepted_effects import AcceptedEffects
+
+accepted = AcceptedEffects(Path("/path/to/accepted-effects"), manifest_sha256=TRUSTED_SHA256)
+row = accepted.row("agroforestry", "T6", "accepted_record_id")
+provenance = accepted.provenance("agroforestry", "T6", "accepted_record_id")
+```
+
+The reader checks package inventory, file hashes and exact accepted-row provenance.
+It returns the selected record unchanged. Missing, withdrawn, held or stale records
+cannot become runtime values, and there is no nearest-context or historical fallback.
+Packages may contain only some cells: consumers must explicitly report missing accepted
+outputs. Withdrawal provenance remains readable. Existing pinned recipe-store APIs
+remain historical consumers; they do not confer AI scientific acceptance on old rows.
+This reader supplies accepted scientific values to consumers; it does not add a new
+geospatial calculation or perform fresh scientific synthesis.
