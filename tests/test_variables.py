@@ -98,11 +98,11 @@ def test_stored_unit_and_scale_must_come_together(tmp_path, line):
         V.read_catalog(cfg)
 
 
-def test_the_dataset_name_and_unit_come_from_the_config():
+def test_the_label_dataset_name_and_unit_come_from_the_config():
     slope = V.BY_ID["slope"]
-    assert (slope.dataset, slope.unit) == ("SRTM", "degrees")
-    assert all(v.unit for v in V.CATALOG)
-    assert all(not {"dataset", "unit"} & set(shown) for shown in V.DISPLAY.values())
+    assert (slope.label, slope.dataset, slope.unit) == ("Slope", "SRTM", "degrees")
+    assert all(v.unit and v.label for v in V.CATALOG)
+    assert all(not {"label", "dataset", "unit"} & set(shown) for shown in V.DISPLAY.values())
 
 
 def test_a_misspelt_derive_step_is_reported_not_ignored(tmp_path):

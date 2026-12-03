@@ -1,8 +1,8 @@
 """The variables we can look at for an area: where each one is read from, and how it is shown.
 
-Where a variable comes from (its dataset, band, unit and unit conversion) is in `config/variables.toml`, so the data
-behind a variable can be swapped without touching code. How it is shown (label, group, colours, plausible range)
-is in `DISPLAY` below. Groups follow how CIAT organises the variables (its `group_id`), collected under four
+What a variable is called and where it comes from (its label, dataset, band, unit and unit conversion) is in
+`config/variables.toml`, so the data behind a variable can be swapped without touching code. How it looks
+(group, colours, plausible range) is in `DISPLAY` below. Groups follow how CIAT organises the variables (its `group_id`), collected under four
 headings that read naturally in a notebook.
 
 The role a variable plays in CIAT's package (a score, a gate, a mask, an operational scenario) is NOT written
@@ -60,46 +60,39 @@ class VarSpec:
     cost: str = "fast"                 # "fast" or "slow" (reads 30 m or 10 m data in Earth Engine)
 
 
-# How each variable is shown. A variable that is only in config/variables.toml gets plain defaults.
-# note: the label belongs to the evidence variable list (VONT); read it from there once the runtime can.
+# How each variable looks. A variable that is only in config/variables.toml gets plain defaults.
 DISPLAY: dict[str, dict[str, Any]] = {
     "annual_precipitation": {
-        "label": "Annual precipitation",
         "group": "Climate variables",
         "subgroup": "Rainfall and temperature",
         "cmap": "Blues",
         "plausible": (0.0, 6000.0),
     },
     "mean_annual_temperature": {
-        "label": "Mean annual temperature",
         "group": "Climate variables",
         "subgroup": "Rainfall and temperature",
         "cmap": "coolwarm",
         "plausible": (-15.0, 35.0),
     },
     "aridity_index": {
-        "label": "Aridity index",
         "group": "Climate variables",
         "subgroup": "Dryness",
         "cmap": "RdYlBu",
         "plausible": (0.0, 3.0),
     },
     "soil_ph": {
-        "label": "Soil pH, 0-30 cm",
         "group": "Soil",
         "subgroup": "Fertility",
         "cmap": "RdYlGn",
         "plausible": (3.0, 10.0),
     },
     "soil_organic_carbon": {
-        "label": "Soil organic carbon, 0-30 cm",
         "group": "Soil",
         "subgroup": "Fertility",
         "cmap": "copper",
         "plausible": (0.0, 600.0),
     },
     "soil_drainage": {
-        "label": "Soil drainage class",
         "group": "Soil",
         "subgroup": "Water",
         "cmap": "YlGnBu",
@@ -108,7 +101,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "class_labels": DRAINAGE_LABELS,
     },
     "slope": {
-        "label": "Slope",
         "group": "Terrain and land",
         "subgroup": "Topography",
         "cmap": "terrain",
@@ -116,7 +108,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cost": "slow",
     },
     "land_cover": {
-        "label": "Land cover (dominant class)",
         "group": "Terrain and land",
         "subgroup": "Land cover and vegetation",
         "cmap": "tab20",
@@ -125,7 +116,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cost": "slow",
     },
     "tree_canopy_cover": {
-        "label": "Tree canopy cover",
         "group": "Terrain and land",
         "subgroup": "Land cover and vegetation",
         "cmap": "Greens",
@@ -133,28 +123,24 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cost": "slow",
     },
     "accessibility_travel_time": {
-        "label": "Travel time to the nearest city",
         "group": "Project risk",
         "subgroup": "Access and energy",
         "cmap": "magma",
         "plausible": (0.0, 20000.0),
     },
     "distance_to_road": {
-        "label": "Distance to the nearest road",
         "group": "Project risk",
         "subgroup": "Access and energy",
         "cmap": "YlOrRd",
         "plausible": (0.0, 500.0),
     },
     "electrification_index": {
-        "label": "Night-time light (electrification proxy)",
         "group": "Project risk",
         "subgroup": "Access and energy",
         "cmap": "inferno",
         "plausible": (0.0, 500.0),
     },
     "protected_area_status": {
-        "label": "Share of the cell inside a protected area",
         "group": "Project risk",
         "subgroup": "Legal and protection",
         "cmap": "Purples",
@@ -164,7 +150,7 @@ DISPLAY: dict[str, dict[str, Any]] = {
 }
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "variables.toml"
-_LOAD_KEYS = ("source", "band", "dataset", "unit", "stored_unit", "scale", "resample", "derive")
+_LOAD_KEYS = ("label", "source", "band", "dataset", "unit", "stored_unit", "scale", "resample", "derive")
 
 
 def read_catalog(path: Path | str = CONFIG) -> tuple[VarSpec, ...]:
@@ -175,10 +161,10 @@ def read_catalog(path: Path | str = CONFIG) -> tuple[VarSpec, ...]:
         is_gee = source.startswith("gee:")
         if ("stored_unit" in entry) != ("scale" in entry):
             raise ValueError(f"{var_id}: stored_unit and scale go together; one is missing")
-        show = {"label": var_id.replace("_", " ").capitalize(), "group": "Other", "subgroup": "Other",
-                **DISPLAY.get(var_id, {})}
+        show = {"group": "Other", "subgroup": "Other", **DISPLAY.get(var_id, {})}
         specs.append(VarSpec(
-            id=var_id, source=GEE if is_gee else FILE, path=source.removeprefix("gee:"),
+            id=var_id, label=entry.get("label", var_id.replace("_", " ").capitalize()),
+            source=GEE if is_gee else FILE, path=source.removeprefix("gee:"),
             dataset=entry.get("dataset", source), unit=entry.get("unit", ""), band=entry.get("band"),
             scale=entry.get("scale", 1.0),
             resample=entry.get("resample", "average"), derive=entry.get("derive"),

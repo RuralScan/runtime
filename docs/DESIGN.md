@@ -126,8 +126,8 @@ where it was read, its range, the share of the area with no data, a map and a hi
 (values outside a plausible range catch a missing or doubled scale factor). Nothing is replaced by made-up data: a variable that
 cannot be loaded says why.
 
-The variables live in one catalog, in four groups and their subgroups. Where each one is read from is in
-`config/variables.toml`; how it is shown is in `variables.py`:
+The variables live in one catalog, in four groups and their subgroups. What each one is called and where it is read from
+is in `config/variables.toml`; how it looks is in `variables.py`:
 
 | Group | Subgroups | Variables |
 |---|---|---|

@@ -50,6 +50,7 @@ variable's table. Nothing else needs editing.
 
 ```toml
 [annual_precipitation]
+label = "Annual precipitation"               # the title shown for the variable
 source = "/data/haiti/rainfall_2020.tif"    # a local file, or hf://, s3://, https://
 dataset = "Haiti rainfall 2020"              # the name shown in reports and plots
 unit = "mm/year"                             # the unit the variable ends up in
