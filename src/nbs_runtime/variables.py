@@ -1,6 +1,6 @@
 """The variables we can look at for an area: where each one is read from, and how it is shown.
 
-Where a variable comes from (its dataset, band and unit conversion) is in `config/variables.toml`, so the data
+Where a variable comes from (its dataset, band, unit and unit conversion) is in `config/variables.toml`, so the data
 behind a variable can be swapped without touching code. How it is shown (label, group, colours, plausible range)
 is in `DISPLAY` below. Groups follow how CIAT organises the variables (its `group_id`), collected under four
 headings that read naturally in a notebook.
@@ -61,13 +61,12 @@ class VarSpec:
 
 
 # How each variable is shown. A variable that is only in config/variables.toml gets plain defaults.
-# note: label and unit belong to the evidence variable list (VONT); read them from there once the runtime can.
+# note: the label belongs to the evidence variable list (VONT); read it from there once the runtime can.
 DISPLAY: dict[str, dict[str, Any]] = {
     "annual_precipitation": {
         "label": "Annual precipitation",
         "group": "Climate variables",
         "subgroup": "Rainfall and temperature",
-        "unit": "mm/year",
         "cmap": "Blues",
         "plausible": (0.0, 6000.0),
     },
@@ -75,7 +74,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "label": "Mean annual temperature",
         "group": "Climate variables",
         "subgroup": "Rainfall and temperature",
-        "unit": "degC",
         "cmap": "coolwarm",
         "plausible": (-15.0, 35.0),
     },
@@ -83,7 +81,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "label": "Aridity index",
         "group": "Climate variables",
         "subgroup": "Dryness",
-        "unit": "dimensionless",
         "cmap": "RdYlBu",
         "plausible": (0.0, 3.0),
     },
@@ -91,7 +88,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "label": "Soil pH, 0-30 cm",
         "group": "Soil",
         "subgroup": "Fertility",
-        "unit": "pH units",
         "cmap": "RdYlGn",
         "plausible": (3.0, 10.0),
     },
@@ -99,7 +95,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "label": "Soil organic carbon, 0-30 cm",
         "group": "Soil",
         "subgroup": "Fertility",
-        "unit": "g/kg",
         "cmap": "copper",
         "plausible": (0.0, 600.0),
     },
@@ -107,7 +102,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "label": "Soil drainage class",
         "group": "Soil",
         "subgroup": "Water",
-        "unit": "class 1-7",
         "cmap": "YlGnBu",
         "kind": "categorical",
         "plausible": (1.0, 7.0),
@@ -117,7 +111,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "label": "Slope",
         "group": "Terrain and land",
         "subgroup": "Topography",
-        "unit": "degrees",
         "cmap": "terrain",
         "plausible": (0.0, 90.0),
         "cost": "slow",
@@ -126,7 +119,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "label": "Land cover (dominant class)",
         "group": "Terrain and land",
         "subgroup": "Land cover and vegetation",
-        "unit": "class",
         "cmap": "tab20",
         "kind": "categorical",
         "class_labels": LAND_COVER_LABELS,
@@ -136,7 +128,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "label": "Tree canopy cover",
         "group": "Terrain and land",
         "subgroup": "Land cover and vegetation",
-        "unit": "percent",
         "cmap": "Greens",
         "plausible": (0.0, 100.0),
         "cost": "slow",
@@ -145,7 +136,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "label": "Travel time to the nearest city",
         "group": "Project risk",
         "subgroup": "Access and energy",
-        "unit": "minutes",
         "cmap": "magma",
         "plausible": (0.0, 20000.0),
     },
@@ -153,7 +143,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "label": "Distance to the nearest road",
         "group": "Project risk",
         "subgroup": "Access and energy",
-        "unit": "km",
         "cmap": "YlOrRd",
         "plausible": (0.0, 500.0),
     },
@@ -161,7 +150,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "label": "Night-time light (electrification proxy)",
         "group": "Project risk",
         "subgroup": "Access and energy",
-        "unit": "nW/cm2/sr",
         "cmap": "inferno",
         "plausible": (0.0, 500.0),
     },
@@ -169,7 +157,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "label": "Share of the cell inside a protected area",
         "group": "Project risk",
         "subgroup": "Legal and protection",
-        "unit": "share 0-1",
         "cmap": "Purples",
         "plausible": (0.0, 1.0),
         "cost": "slow",
@@ -177,7 +164,7 @@ DISPLAY: dict[str, dict[str, Any]] = {
 }
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "variables.toml"
-_LOAD_KEYS = ("source", "band", "dataset", "stored_unit", "scale", "resample", "derive")
+_LOAD_KEYS = ("source", "band", "dataset", "unit", "stored_unit", "scale", "resample", "derive")
 
 
 def read_catalog(path: Path | str = CONFIG) -> tuple[VarSpec, ...]:
@@ -189,10 +176,11 @@ def read_catalog(path: Path | str = CONFIG) -> tuple[VarSpec, ...]:
         if ("stored_unit" in entry) != ("scale" in entry):
             raise ValueError(f"{var_id}: stored_unit and scale go together; one is missing")
         show = {"label": var_id.replace("_", " ").capitalize(), "group": "Other", "subgroup": "Other",
-                "unit": "", **DISPLAY.get(var_id, {})}
+                **DISPLAY.get(var_id, {})}
         specs.append(VarSpec(
             id=var_id, source=GEE if is_gee else FILE, path=source.removeprefix("gee:"),
-            dataset=entry.get("dataset", source), band=entry.get("band"), scale=entry.get("scale", 1.0),
+            dataset=entry.get("dataset", source), unit=entry.get("unit", ""), band=entry.get("band"),
+            scale=entry.get("scale", 1.0),
             resample=entry.get("resample", "average"), derive=entry.get("derive"),
             params={k: v for k, v in entry.items() if k not in _LOAD_KEYS}, **show))
     return tuple(specs)

@@ -52,6 +52,7 @@ variable's table. Nothing else needs editing.
 [annual_precipitation]
 source = "/data/haiti/rainfall_2020.tif"    # a local file, or hf://, s3://, https://
 dataset = "Haiti rainfall 2020"              # the name shown in reports and plots
+unit = "mm/year"                             # the unit the variable ends up in
 
 [accessibility_travel_time]
 source = "gee:Oxford/MAP/accessibility_to_cities_2015_v1_0"    # an Earth Engine asset
