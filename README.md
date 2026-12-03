@@ -43,6 +43,21 @@ Hugging Face dataset (a local copy first, then only the window over the area) an
 `uv sync --extra audit`; the notebook tells you if something is missing in the Python it runs in.
 
 
+## Files from the evidence repository
+
+`config/evidence.toml` lists what the runtime reads from
+[RuralScan/evidence](https://github.com/RuralScan/evidence) and at which commit. Fetch them once
+after cloning, and again after changing that file:
+
+```bash
+uv run python scripts/pull_evidence.py     # into ./evidence, which git ignores
+```
+
+The files keep the paths they have in the evidence repository, for example
+`evidence/t4/curves/agroforestry/cross_family/slope.json`.
+
+To read something new, add its path to the list and run the script. To update, change the commit.
+
 ## How it connects to CIAT
 
 `upstream/` holds a read-only, hash-verified copy of one immutable package version

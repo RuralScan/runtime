@@ -1,0 +1,13 @@
+# What the runtime reads from the evidence repository. After changing anything here, run
+#   uv run python scripts/pull_evidence.py
+# It fetches exactly these paths, at exactly this commit, into ./evidence (ignored by git).
+
+repo = "RuralScan/evidence"
+commit = "adfd90c7173d7c4bb606ccd5d2169ac85425c074"    # the full 40 characters
+
+# Folders or single files, written as they are in the evidence repository.
+paths = [
+    "t4/curves/agroforestry/cross_family",
+    "t4/curves/agroforestry/planted_silvoarable",
+    "registers/schema/registers/VONT_variable_ontology.csv",
+]
