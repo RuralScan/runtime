@@ -43,6 +43,26 @@ Hugging Face dataset (a local copy first, then only the window over the area) an
 `uv sync --extra audit`; the notebook tells you if something is missing in the Python it runs in.
 
 
+## Using your own data
+
+`config/variables.toml` says where each variable is read from. To use other data, change the
+variable's table. Nothing else needs editing.
+
+```toml
+[annual_precipitation]
+label = "Annual precipitation"               # the title shown for the variable
+source = "/data/haiti/rainfall_2020.tif"    # a local file, or hf://, s3://, https://
+dataset = "Haiti rainfall 2020"              # the name shown in reports and plots
+unit = "mm/year"                             # the unit the variable ends up in
+
+[accessibility_travel_time]
+source = "gee:Oxford/MAP/accessibility_to_cities_2015_v1_0"    # an Earth Engine asset
+band = "accessibility"
+```
+
+If the data is stored in another unit, say so and give the conversion:
+`stored_unit = "pH x 10"` with `scale = 0.1`. The comments at the top of the file list every key.
+
 ## How it connects to CIAT
 
 `upstream/` holds a read-only, hash-verified copy of one immutable package version
