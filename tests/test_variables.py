@@ -1,4 +1,6 @@
 
+import pytest
+
 from nbs_runtime import variables as V
 
 HF = "hf://datasets/dagudelo30/nbs-ruralscan-data/"   # the dataset the default config reads its files from
@@ -85,15 +87,20 @@ def test_band_is_separate_and_extra_keys_go_to_the_derive_step(tmp_path):
     cfg.write_text('[x]\nsource = "gee:A/B"\nband = "b1"\nderive = "annual_composite"\nyear = 2020\n')
     (spec,) = V.read_catalog(cfg)
     assert (spec.source, spec.path, spec.band, spec.params) == (V.GEE, "A/B", "b1", {"year": 2020})
-    assert spec.native_m is None
+    assert spec.dataset == "gee:A/B"                              # no name given: the source itself
 
 
-def test_the_config_refuses_a_stored_unit_without_a_scale(tmp_path):
-    import pytest
+@pytest.mark.parametrize("line", ['stored_unit = "pH x 10"', "scale = 0.1"])
+def test_stored_unit_and_scale_must_come_together(tmp_path, line):
     cfg = tmp_path / "variables.toml"
-    cfg.write_text('[x]\nsource = "a.tif"\nstored_unit = "pH x 10"\n')
-    with pytest.raises(ValueError, match="needs a scale"):
+    cfg.write_text(f'[x]\nsource = "a.tif"\n{line}\n')
+    with pytest.raises(ValueError, match="go together"):
         V.read_catalog(cfg)
+
+
+def test_the_dataset_name_comes_from_the_config():
+    assert V.BY_ID["slope"].dataset == "SRTM"
+    assert all("dataset" not in shown for shown in V.DISPLAY.values())
 
 
 def test_a_misspelt_derive_step_is_reported_not_ignored(tmp_path):

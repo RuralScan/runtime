@@ -47,8 +47,7 @@ class VarSpec:
     unit: str
     source: str                        # GEE or FILE
     path: str                          # Earth Engine asset id, or file path
-    dataset: str                       # a name people recognise
-    native_m: float | None = None      # native pixel size in metres, only when set by hand; else see gee.native_m
+    dataset: str                       # the name shown for the data; the source itself when none is given
     band: str | None = None
     scale: float = 1.0                 # stored value x scale = value in `unit`
     resample: str = "average"          # rasterio name: "average" for continuous values, "mode" for class ids
@@ -69,7 +68,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Climate variables",
         "subgroup": "Rainfall and temperature",
         "unit": "mm/year",
-        "dataset": "WorldClim 2.1, BIO12",
         "cmap": "Blues",
         "plausible": (0.0, 6000.0),
     },
@@ -78,7 +76,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Climate variables",
         "subgroup": "Rainfall and temperature",
         "unit": "degC",
-        "dataset": "WorldClim 2.1, BIO1",
         "cmap": "coolwarm",
         "plausible": (-15.0, 35.0),
     },
@@ -87,7 +84,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Climate variables",
         "subgroup": "Dryness",
         "unit": "dimensionless",
-        "dataset": "Global Aridity Index v3.1",
         "cmap": "RdYlBu",
         "plausible": (0.0, 3.0),
     },
@@ -96,7 +92,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Soil",
         "subgroup": "Fertility",
         "unit": "pH units",
-        "dataset": "SoilGrids 2.0",
         "cmap": "RdYlGn",
         "plausible": (3.0, 10.0),
     },
@@ -105,7 +100,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Soil",
         "subgroup": "Fertility",
         "unit": "g/kg",
-        "dataset": "SoilGrids 2.0",
         "cmap": "copper",
         "plausible": (0.0, 600.0),
     },
@@ -114,7 +108,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Soil",
         "subgroup": "Water",
         "unit": "class 1-7",
-        "dataset": "HWSD v2",
         "cmap": "YlGnBu",
         "kind": "categorical",
         "plausible": (1.0, 7.0),
@@ -125,7 +118,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Terrain and land",
         "subgroup": "Topography",
         "unit": "degrees",
-        "dataset": "SRTM",
         "cmap": "terrain",
         "plausible": (0.0, 90.0),
         "cost": "slow",
@@ -135,7 +127,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Terrain and land",
         "subgroup": "Land cover and vegetation",
         "unit": "class",
-        "dataset": "ESA WorldCover 2021",
         "cmap": "tab20",
         "kind": "categorical",
         "class_labels": LAND_COVER_LABELS,
@@ -146,7 +137,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Terrain and land",
         "subgroup": "Land cover and vegetation",
         "unit": "percent",
-        "dataset": "Hansen Global Forest Change (treecover2000)",
         "cmap": "Greens",
         "plausible": (0.0, 100.0),
         "cost": "slow",
@@ -156,7 +146,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Project risk",
         "subgroup": "Access and energy",
         "unit": "minutes",
-        "dataset": "Oxford MAP accessibility 2015",
         "cmap": "magma",
         "plausible": (0.0, 20000.0),
     },
@@ -165,7 +154,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Project risk",
         "subgroup": "Access and energy",
         "unit": "km",
-        "dataset": "OpenStreetMap roads (Geofabrik)",
         "cmap": "YlOrRd",
         "plausible": (0.0, 500.0),
     },
@@ -174,7 +162,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Project risk",
         "subgroup": "Access and energy",
         "unit": "nW/cm2/sr",
-        "dataset": "VIIRS annual night-time lights",
         "cmap": "inferno",
         "plausible": (0.0, 500.0),
     },
@@ -183,7 +170,6 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "group": "Project risk",
         "subgroup": "Legal and protection",
         "unit": "share 0-1",
-        "dataset": "WDPA (World Database on Protected Areas)",
         "cmap": "Purples",
         "plausible": (0.0, 1.0),
         "cost": "slow",
@@ -191,7 +177,7 @@ DISPLAY: dict[str, dict[str, Any]] = {
 }
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "variables.toml"
-_LOAD_KEYS = ("source", "band", "resolution_m", "stored_unit", "scale", "resample", "derive")
+_LOAD_KEYS = ("source", "band", "dataset", "stored_unit", "scale", "resample", "derive")
 
 
 def read_catalog(path: Path | str = CONFIG) -> tuple[VarSpec, ...]:
@@ -200,13 +186,13 @@ def read_catalog(path: Path | str = CONFIG) -> tuple[VarSpec, ...]:
     for var_id, entry in tomllib.loads(Path(path).read_text(encoding="utf-8")).items():
         source = entry["source"]
         is_gee = source.startswith("gee:")
-        if "stored_unit" in entry and "scale" not in entry:
-            raise ValueError(f"{var_id}: stored_unit {entry['stored_unit']!r} needs a scale to reach the variable's unit")
-        show = {"label": var_id.replace("_", " ").capitalize(), "group": "Other", "subgroup": "Other", "unit": "",
-                "dataset": source, **DISPLAY.get(var_id, {})}
+        if ("stored_unit" in entry) != ("scale" in entry):
+            raise ValueError(f"{var_id}: stored_unit and scale go together; one is missing")
+        show = {"label": var_id.replace("_", " ").capitalize(), "group": "Other", "subgroup": "Other",
+                "unit": "", **DISPLAY.get(var_id, {})}
         specs.append(VarSpec(
             id=var_id, source=GEE if is_gee else FILE, path=source.removeprefix("gee:"),
-            native_m=entry.get("resolution_m"), band=entry.get("band"), scale=entry.get("scale", 1.0),
+            dataset=entry.get("dataset", source), band=entry.get("band"), scale=entry.get("scale", 1.0),
             resample=entry.get("resample", "average"), derive=entry.get("derive"),
             params={k: v for k, v in entry.items() if k not in _LOAD_KEYS}, **show))
     return tuple(specs)

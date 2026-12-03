@@ -52,6 +52,7 @@ ASSET_IDS = {
     **{var: f"{v.path} depths 0-5, 5-15, 15-30 cm, as stored" for var, v in SOILGRIDS.items()},
     "host": f"{LAND_COVER.path} {LAND_COVER.band}, share of each class, mean to grid",
 }
+POLYGON_DRAW_M = 30.0                                # polygons are drawn at 30 m before averaging to the grid
 MAX_PIXELS_PER_OUTPUT = 1024                         # Earth Engine's limit for reduceResolution
 MAX_TILE_INPUT_PIXELS = 2_500_000                    # fine pixels one tile may read
 MAX_TILE_CELLS = 256                                 # at most 256 x 256 output cells per tile
@@ -68,11 +69,9 @@ def _asset_scale_m(path: str, band: str | None) -> float:
 
 
 def native_m(spec: VarSpec) -> float:
-    """Native pixel size of a variable's source, in metres: set by hand, else asked from Earth Engine."""
-    if spec.native_m:
-        return spec.native_m
-    if spec.derive == "polygon_share":                 # polygons have no pixels: this is how finely they are drawn
-        return float(spec.params.get("paint_m", 30))
+    """Native pixel size of a variable's source in metres, asked from Earth Engine."""
+    if spec.derive == "polygon_share":        # polygons have no pixels, so they are drawn at a fixed size
+        return POLYGON_DRAW_M
     return _asset_scale_m(spec.path, spec.band)
 
 

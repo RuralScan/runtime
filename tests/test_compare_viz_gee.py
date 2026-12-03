@@ -381,9 +381,6 @@ def test_the_native_pixel_size_is_asked_from_earth_engine(monkeypatch):
     gee._asset_scale_m.cache_clear()
 
 
-def test_a_pixel_size_set_by_hand_wins_and_polygons_use_their_drawing_size(monkeypatch):
+def test_polygons_are_drawn_at_a_fixed_size_without_asking_earth_engine(monkeypatch):
     _fake_assets(monkeypatch, {})                                  # any request to Earth Engine would fail
-    assert gee.native_m(replace(gee.SLOPE, native_m=90.0)) == 90.0
-    wdpa = V.BY_ID["protected_area_status"]
-    assert gee.native_m(wdpa) == 30.0
-    assert gee.native_m(replace(wdpa, params={"paint_m": 100})) == 100.0
+    assert gee.native_m(V.BY_ID["protected_area_status"]) == gee.POLYGON_DRAW_M == 30.0

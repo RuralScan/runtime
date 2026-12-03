@@ -1,31 +1,37 @@
-# Where each variable is read from. One table per variable, named as in the evidence variable list (VONT).
-# To use other data, change `source` (and `band`). Nothing here says what a variable means: that is VONT's job.
+# Where each variable is read from. One table per variable, named as in the evidence variable
+# list (VONT). To use other data, change `source`, `band` and `dataset`. Nothing here says what a
+# variable means: that is VONT's job.
 #
-#   source        "gee:<asset id>" for Earth Engine. Anything else is a file: hf://, s3://, https:// or a local path.
-#   band          the band to read, when the source has more than one.
-#   stored_unit   the unit the data is stored in, when it differs from the variable's unit. Then `scale` is needed:
-#   scale         stored value x scale = value in the variable's unit.
-#   resample      "average" (default) or "mode" for class ids, when a file is read onto the grid.
-#   derive        a named calculation, when the variable is computed from the source and not read as it is.
-#                 Any other key is an input of that calculation.
-#   resolution_m  rarely needed: the native pixel size in metres, if Earth Engine reports it wrongly for an asset.
+#   source       "gee:<asset id>" for Earth Engine. Anything else is a file: hf://, s3://, https://
+#                or a local path.
+#   band         the band to read, when the source has more than one.
+#   dataset      the name shown for this data in reports and plots. Defaults to `source`.
+#   stored_unit  the unit the data is stored in, when it is not the variable's unit. It always
+#   scale        comes with `scale`: stored value x scale = value in the variable's unit.
+#   resample     "average" (default) or "mode" for class ids, when a file is read onto the grid.
+#   derive       a named calculation, when the variable is computed from the source and not read
+#                as it is. Any other key is an input of that calculation.
 
 # ---- Climate ----
 # WorldClim 2.1, 1970-2000 average. CIAT's default binding for these two points to CHELSA.
 [annual_precipitation]
 source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/worldclim_v2_bioclim_precip/wc2.1_30s_bio_12.tif"
+dataset = "WorldClim 2.1, BIO12"
 
 [mean_annual_temperature]
 source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/worldclim_v2_bioclim_temp/wc2.1_30s_bio_1.tif"
+dataset = "WorldClim 2.1, BIO1"
 
 [aridity_index]
 source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/global_aridity_index_v3/ai_v31_yr.tif"
+dataset = "Global Aridity Index v3.1"
 stored_unit = "index x 10000"
 scale = 0.0001
 
 # ---- Soil ----
 [soil_ph]
 source = "gee:projects/soilgrids-isric/phh2o_mean"
+dataset = "SoilGrids 2.0"
 stored_unit = "pH x 10"
 scale = 0.1
 derive = "soilgrids_0_30"      # three depths, weighted by layer thickness
@@ -33,6 +39,7 @@ variable = "phh2o"
 
 [soil_organic_carbon]
 source = "gee:projects/soilgrids-isric/soc_mean"
+dataset = "SoilGrids 2.0"
 stored_unit = "dg/kg"
 scale = 0.1
 derive = "soilgrids_0_30"
@@ -40,6 +47,7 @@ variable = "soc"
 
 [soil_drainage]
 source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/hwsd_v2/HWSD2.bil"
+dataset = "HWSD v2"
 resample = "mode"
 derive = "hwsd_drainage"       # soil-unit ids looked up in the attribute database
 sqlite = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/hwsd_v2/HWSD2.sqlite"
@@ -48,34 +56,41 @@ sqlite = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/hwsd_v2/HWSD2.sqlite"
 [slope]
 source = "gee:USGS/SRTMGL1_003"
 band = "elevation"
+dataset = "SRTM"
 derive = "slope"               # computed from elevation at the native scale, then averaged
 
 [land_cover]
 source = "gee:ESA/WorldCover/v200"
 band = "Map"
+dataset = "ESA WorldCover 2021"
 derive = "class_shares"        # the share of each class in a cell
 
 # canopy cover in the year 2000; newer versions of the asset exist
 [tree_canopy_cover]
 source = "gee:UMD/hansen/global_forest_change_2023_v1_11"
 band = "treecover2000"
+dataset = "Hansen Global Forest Change (treecover2000)"
 
 # ---- Project risk ----
 [accessibility_travel_time]
 source = "gee:Oxford/MAP/accessibility_to_cities_2015_v1_0"
 band = "accessibility"
+dataset = "Oxford MAP accessibility 2015"
 
 # this file covers Haiti and the Dominican Republic only
 [distance_to_road]
 source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/osm_road_network/gis_osm_roads_free_1.shp"
+dataset = "OpenStreetMap roads (Geofabrik)"
 derive = "distance_to_lines"   # straight-line distance to the nearest line, in km
 
 [electrification_index]
 source = "gee:NOAA/VIIRS/DNB/ANNUAL_V21"
 band = "average"
-derive = "annual_composite"    # one year of the collection; add `year = 2023` to choose, else the latest
+dataset = "VIIRS annual night-time lights"
+derive = "annual_composite"    # one year of the collection: the latest, or add `year = 2023`
 
 # context only: a protected-area category alone does not establish a legal exclusion
 [protected_area_status]
 source = "gee:WCMC/WDPA/current/polygons"
+dataset = "WDPA (World Database on Protected Areas)"
 derive = "polygon_share"       # the share of each cell inside a polygon
