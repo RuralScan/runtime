@@ -14,6 +14,9 @@ from nbs_runtime.grid import Grid
 from nbs_runtime.simulate import build_level_space, simulate
 
 GRID = Grid.from_bbox((-74.5, 18.0, -71.6, 20.1), 5000)
+# native pixel sizes in degrees: SRTM 1 arc-second, SoilGrids 250 m, WorldCover 10 m
+SRTM_DEG, SOIL_DEG, COVER_DEG = 1 / 3600, 250 / V.METRES_PER_DEGREE, 10 / V.METRES_PER_DEGREE
+ARCSEC_M = V.METRES_PER_DEGREE / 3600      # one arc-second at the equator, in metres
 
 
 @pytest.fixture(scope="module")
@@ -69,16 +72,16 @@ def test_plot_runs_and_writes_a_file(run, tmp_path):
 
 def test_aggregation_stages_respect_earth_engines_limit():
     target = 5000 / 111_320
-    stages = gee.aggregation_stages(gee.SLOPE.native_deg, target)
+    stages = gee.aggregation_stages(SRTM_DEG, target)
     assert len(stages) == 2 and stages[-1] == target
-    prev = gee.SLOPE.native_deg
+    prev = SRTM_DEG
     for s in stages:
         assert 1 < s / prev <= 32.0 + 1e-9
         prev = s
-    assert gee.aggregation_stages(gee.SLOPE.native_deg, gee.SLOPE.native_deg) == []
-    wc = gee.aggregation_stages(gee.LAND_COVER.native_deg, target)                  # 10 m to 5 km
+    assert gee.aggregation_stages(SRTM_DEG, SRTM_DEG) == []
+    wc = gee.aggregation_stages(COVER_DEG, target)                  # 10 m to 5 km
     assert len(wc) == 2 and wc[-1] == target
-    assert wc[0] / gee.LAND_COVER.native_deg <= 32.0 and wc[1] / wc[0] <= 32.0
+    assert wc[0] / COVER_DEG <= 32.0 and wc[1] / wc[0] <= 32.0
 
 
 def test_soilgrids_band_names():
@@ -105,7 +108,7 @@ def test_grid_windows_stay_aligned_with_the_global_grid():
     assert GRID.window(0, GRID.height, 0, GRID.width).crs_transform == pytest.approx(GRID.crs_transform)
 
 
-@pytest.mark.parametrize("native", [gee.SLOPE.native_deg, gee.SOILGRIDS["soc"].native_deg, gee.LAND_COVER.native_deg])
+@pytest.mark.parametrize("native", [SRTM_DEG, SOIL_DEG, COVER_DEG])
 def test_tiles_cover_the_grid_exactly_once_and_respect_the_pixel_budget(native):
     tiles = gee.tile_plan(GRID, native)
     cover = np.zeros(GRID.shape, dtype=int)
@@ -119,9 +122,9 @@ def test_tiles_cover_the_grid_exactly_once_and_respect_the_pixel_budget(native):
 
 
 def test_heavier_inputs_get_smaller_tiles():
-    slope = gee.tile_plan(GRID, gee.SLOPE.native_deg)
-    host = gee.tile_plan(GRID, gee.LAND_COVER.native_deg)
-    soil = gee.tile_plan(GRID, gee.SOILGRIDS["soc"].native_deg)
+    slope = gee.tile_plan(GRID, SRTM_DEG)
+    host = gee.tile_plan(GRID, COVER_DEG)
+    soil = gee.tile_plan(GRID, SOIL_DEG)
     assert len(host) > len(slope) > len(soil)
 
 
@@ -144,14 +147,19 @@ def test_stitching_tiles_gives_the_same_array_as_one_request(monkeypatch):
     monkeypatch.setattr(gee, "_open", lambda image, sub: {"v": field(sub)})
     whole = field(GRID)
     for budget in (10_000_000, 400_000, 1):                 # one tile, several tiles, single cells
-        got = gee._fetch(None, GRID, gee.SLOPE.native_deg, "test", verbose=False, max_input_pixels=budget)["v"]
+        got = gee._fetch(None, GRID, SRTM_DEG, "test", verbose=False, max_input_pixels=budget)["v"]
         assert got.shape == GRID.shape
         assert np.allclose(got, whole)
 
 
 # ---- parallel requests, progress and the request plan ----
 
-def test_request_plan_for_haiti_at_5_km():
+PIXEL_M = {"USGS/SRTMGL1_003": ARCSEC_M, "ESA/WorldCover/v200": 10.0, "projects/soilgrids-isric/soc_mean": 250.0,
+           "projects/soilgrids-isric/phh2o_mean": 250.0}
+
+
+def test_request_plan_for_haiti_at_5_km(monkeypatch):
+    monkeypatch.setattr(gee, "_asset_scale_m", lambda path, band: PIXEL_M[path])
     plan = gee.request_plan(GRID, host="apply")
     assert plan["slope"] == 48 and plan["soil (6 bands)"] == 6 and plan["land cover (11 classes)"] == 352
     assert plan["total"] == 48 + 6 + 352
@@ -166,8 +174,8 @@ def _field(grid):
 
 def test_parallel_fetch_gives_the_same_array_as_sequential(monkeypatch):
     monkeypatch.setattr(gee, "_open", lambda image, sub: {"v": _field(sub)})
-    seq = gee._fetch(None, GRID, gee.SLOPE.native_deg, "t", verbose=False, workers=1)["v"]
-    par = gee._fetch(None, GRID, gee.SLOPE.native_deg, "t", verbose=False, workers=4)["v"]
+    seq = gee._fetch(None, GRID, SRTM_DEG, "t", verbose=False, workers=1)["v"]
+    par = gee._fetch(None, GRID, SRTM_DEG, "t", verbose=False, workers=4)["v"]
     assert np.array_equal(seq, par) and np.allclose(par, _field(GRID))
 
 
@@ -182,12 +190,12 @@ def test_a_failing_tile_is_raised_in_parallel_mode_too(monkeypatch):
 
     monkeypatch.setattr(gee, "_open", flaky)
     with pytest.raises(RuntimeError, match="memory"):
-        gee._fetch(None, GRID, gee.SLOPE.native_deg, "t", verbose=False, workers=4)
+        gee._fetch(None, GRID, SRTM_DEG, "t", verbose=False, workers=4)
 
 
 def test_progress_reports_time_left(monkeypatch, capsys):
     monkeypatch.setattr(gee, "_open", lambda image, sub: {"v": _field(sub)})
-    gee._fetch(None, GRID, gee.SLOPE.native_deg, "slope", verbose=True, workers=2)
+    gee._fetch(None, GRID, SRTM_DEG, "slope", verbose=True, workers=2)
     out = capsys.readouterr().out
     assert "tiles" in out and "left" in out and "done in" in out
 
@@ -293,6 +301,7 @@ def _fake_ee(monkeypatch, years, bands=("average",)):
     fake.Image = lambda asset: Image()
     monkeypatch.setitem(sys.modules, "ee", fake)
     monkeypatch.setattr(gee, "load_image_band", lambda grid, img, native, label, **k: np.full(grid.shape, 0.5))
+    monkeypatch.setattr(gee, "_asset_scale_m", lambda path, band: 15 * ARCSEC_M)
     return seen, EEException
 
 
@@ -332,3 +341,46 @@ def test_an_empty_collection_and_an_unreadable_image_say_what_happened(monkeypat
     empty = sys.modules["ee"].ImageCollection("x").first()          # what an empty filter returns: a null image
     with pytest.raises(ValueError, match="could not read"):
         gee._require_band(empty, "average", "x")
+
+
+# ---- native pixel size: asked from Earth Engine, not written in the config ----
+
+def _fake_assets(monkeypatch, kinds, scale=30.9):
+    import sys
+    import types
+
+    asked = []
+
+    class Image:
+        def select(self, band):
+            asked.append(band)
+            return self
+
+        def projection(self):
+            return types.SimpleNamespace(nominalScale=lambda: types.SimpleNamespace(getInfo=lambda: scale))
+
+    fake = types.ModuleType("ee")
+    fake.data = types.SimpleNamespace(getAsset=lambda path: {"type": kinds[path]})
+    fake.Image = lambda path: Image()
+    fake.ImageCollection = lambda path: types.SimpleNamespace(first=lambda: Image())
+    monkeypatch.setitem(sys.modules, "ee", fake)
+    gee._asset_scale_m.cache_clear()
+    return asked
+
+
+def test_the_native_pixel_size_is_asked_from_earth_engine(monkeypatch):
+    asked = _fake_assets(monkeypatch, {"USGS/SRTMGL1_003": "IMAGE", "ESA/WorldCover/v200": "IMAGE_COLLECTION",
+                                       "projects/soilgrids-isric/soc_mean": "IMAGE"})
+    assert gee.native_m(gee.SLOPE) == 30.9
+    assert gee.native_m(gee.LAND_COVER) == 30.9                    # an image collection: its first image
+    assert gee.native_m(gee.SOILGRIDS["soc"]) == 30.9
+    assert asked == ["elevation", "Map", 0]                        # no band given: the first band
+    assert gee.native_deg(gee.SLOPE) == 30.9 / V.METRES_PER_DEGREE
+    gee.native_m(gee.SLOPE)
+    assert len(asked) == 3                                         # remembered, not asked twice
+    gee._asset_scale_m.cache_clear()
+
+
+def test_polygons_are_drawn_at_a_fixed_size_without_asking_earth_engine(monkeypatch):
+    _fake_assets(monkeypatch, {})                                  # any request to Earth Engine would fail
+    assert gee.native_m(V.BY_ID["protected_area_status"]) == gee.POLYGON_DRAW_M == 30.0
