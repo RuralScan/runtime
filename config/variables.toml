@@ -137,6 +137,20 @@ unit = "m"
 derive = "mosaic"
 blank = 0
 
+# Storm surge and high tides, about 1 km, with the sea level rise of the year and scenario in
+# `where`. Today: year = 2010, climatescenario = "historical", subsidence = "nosub", projection = 95.
+# Scenarios are "rcp4p5" and "rcp8p5" for 2030, 2050 or 2080; `projection` 5, 50 or 95 is the low,
+# middle or high sea level estimate. Flood sizes: 2, 5, 10, 25, 50, 100, 250, 500 or 1000 years.
+[coastal_flood_hazard]
+label = "Coastal flood depth, 1-in-25-year flood in 2050"
+source = "gee:WRI/Aqueduct_Flood_Hazard_Maps/V2"
+band = "inundation_depth"
+dataset = "WRI Aqueduct Floods v2, coastal"
+unit = "m"
+derive = "mosaic"
+blank = 0
+where = { floodtype = "inuncoast", year = 2050, climatescenario = "rcp4p5", projection = 50, subsidence = "wtsub", returnperiod = 25 }
+
 # Small fires are missed at about 500 m.
 [fire_hazard]
 label = "Share of years with a fire"

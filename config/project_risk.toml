@@ -10,6 +10,10 @@
 above = 0.5            # metres of water
 min_share = 0.1
 
+[coastal_flood_hazard]
+above = 0.5            # metres of water
+min_share = 0.1
+
 [fire_hazard]
 above = 0.1            # share of years: burned in more than 1 year in 10
 min_share = 0.1
