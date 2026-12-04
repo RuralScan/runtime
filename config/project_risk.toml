@@ -18,6 +18,14 @@ min_share = 0.1
 above = 3              # rank: only 4 (high) is over 3
 min_share = 0.5
 
+[wind_cyclone_hazard]
+above = 42             # m/s in a 1-in-50-year storm, 10-minute mean
+min_share = 0.5
+
+[heat_stress_hazard]
+above = 10             # days a year over 35 °C
+min_share = 0.5
+
 # a flag for a closer look, not an exclusion
 [protected_area_status]
 min_share = 0.01       # any real overlap
