@@ -9,6 +9,7 @@ from .data.variables_loader import LoadContext, VariableData, load_variable
 from .variables import BY_ID
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "project_risk.toml"
+ACTIONS = ("exclude", "warn", "ignore")
 
 
 def read_rules(path: Path | str = CONFIG) -> dict[str, dict]:
@@ -16,8 +17,10 @@ def read_rules(path: Path | str = CONFIG) -> dict[str, dict]:
     for variable, rule in rules.items():
         if variable not in BY_ID:
             raise ValueError(f"{variable}: not a variable of config/variables.toml")
-        if set(rule) - {"above", "below", "min_share"} or "min_share" not in rule:
-            raise ValueError(f"{variable}: a rule is min_share, with above or below or both; got {rule}")
+        if set(rule) - {"above", "below", "min_share", "action"} or not {"min_share", "action"} <= set(rule):
+            raise ValueError(f"{variable}: a rule is action and min_share, with above or below or both; got {rule}")
+        if rule["action"] not in ACTIONS:
+            raise ValueError(f"{variable}: action is one of {', '.join(ACTIONS)}; got {rule['action']!r}")
         if not 0 <= rule["min_share"] <= 1:
             raise ValueError(f"{variable}: min_share is a share from 0 to 1; got {rule['min_share']}")
     return rules
@@ -31,3 +34,10 @@ def flag(variable: str, rule: Mapping, ctx: LoadContext) -> tuple[VariableData, 
     if "above" not in rule and "below" not in rule and np.nanmax(share.values, initial=0) > 1:
         raise ValueError(f"{variable}: its values are not shares from 0 to 1, so the rule needs above or below")
     return share, np.where(np.isnan(share.values), np.nan, share.values >= rule["min_share"])
+
+
+def excluded(flags: Mapping[str, np.ndarray], rules: Mapping[str, Mapping]) -> np.ndarray:
+    """1 where a flag whose rule says "exclude" is raised, 0 where none is, NaN where that is unknown."""
+    shape = next(iter(flags.values())).shape
+    stack = np.stack([flags[v] for v in flags if rules[v]["action"] == "exclude"] or [np.zeros(shape)])
+    return np.where((stack == 1).any(axis=0), 1.0, np.where(np.isnan(stack).any(axis=0), np.nan, 0.0))

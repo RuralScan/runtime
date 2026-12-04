@@ -314,17 +314,15 @@ def _panels(n: int):
 
 
 def plot_flags(flags, grid: Grid, title: str, out_path: Path | None = None, boundary=None):
-    """One yes/no map per project-risk flag, with the share of known cells flagged."""
+    """One yes/no map per entry of `flags` ({title: map}), with the share of known cells flagged."""
     import matplotlib.colors as mcolors
-
-    from .variables import BY_ID
 
     fig, axes = _panels(len(flags))
     cmap = mcolors.ListedColormap(["#eeeeee", "#c0392b"]).with_extremes(bad="#d9d9d9")
-    for ax, (variable, flagged) in zip(axes, flags.items(), strict=False):
+    for ax, (name, flagged) in zip(axes, flags.items(), strict=False):
         ax.imshow(np.ma.masked_invalid(flagged), cmap=cmap, vmin=0, vmax=1, extent=grid.extent, origin="upper",
                   interpolation="nearest")
-        ax.set_title(f"{BY_ID[variable].label}\n{np.nanmean(flagged):.1%} of known cells flagged", fontsize=10)
+        ax.set_title(f"{name}\n{np.nanmean(flagged):.1%} of known cells flagged", fontsize=10)
         if boundary is not None:
             draw_boundary(ax, boundary)
         ax.tick_params(labelsize=8)

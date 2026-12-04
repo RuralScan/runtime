@@ -74,10 +74,13 @@ def test_blank_turns_a_files_no_data_into_none_of_the_hazard(tmp_path):
 
 def test_a_rule_is_checked_when_it_is_read(tmp_path):
     assert set(project_risk.read_rules()) <= set(project_risk.BY_ID)
-    for text, message in (("[flood_hazard]\nabvoe = 1\nmin_share = 0.1\n", "above or below"),
-                          ("[flood_hazard]\nabove = 1\n", "min_share"),
-                          ("[flood_hazard]\nabove = 1\nmin_share = 5\n", "from 0 to 1"),
-                          ("[floods]\nabove = 1\nmin_share = 0.1\n", "not a variable")):
+    ok = 'action = "warn"\n'
+    for text, message in (("[flood_hazard]\nabvoe = 1\nmin_share = 0.1\n" + ok, "above or below"),
+                          ("[flood_hazard]\nabove = 1\n" + ok, "min_share"),
+                          ("[flood_hazard]\nabove = 1\nmin_share = 0.1\n", "action and min_share"),
+                          ('[flood_hazard]\nabove = 1\nmin_share = 0.1\naction = "drop"\n', "action is one of"),
+                          ("[flood_hazard]\nabove = 1\nmin_share = 5\n" + ok, "from 0 to 1"),
+                          ("[floods]\nabove = 1\nmin_share = 0.1\n" + ok, "not a variable")):
         path = tmp_path / "rules.toml"
         path.write_text(text)
         with pytest.raises(ValueError, match=message):
@@ -100,3 +103,13 @@ def test_a_layer_that_is_a_share_already_needs_only_min_share():
     assert np.array_equal(flagged[known], share.values[known] >= 0.2)
     with pytest.raises(ValueError, match="needs above or below"):
         project_risk.flag("accessibility_travel_time", {"min_share": 0.2}, ctx)      # minutes, not a share
+
+
+def test_only_exclude_rules_exclude_and_unknown_stays_unknown():
+    landslide = np.array([1.0, 1.0, 0.0, 0.0, np.nan])
+    conflict = np.array([0.0, 1.0, 0.0, np.nan, 0.0])
+    flags = {"landslide_hazard": landslide, "conflict_fragility_index": conflict}
+    rules = {"landslide_hazard": {"action": "warn"}, "conflict_fragility_index": {"action": "exclude"}}
+    assert np.array_equal(project_risk.excluded(flags, rules), [0, 1, 0, np.nan, 0], equal_nan=True)
+    rules["conflict_fragility_index"]["action"] = "warn"
+    assert np.array_equal(project_risk.excluded(flags, rules), [0, 0, 0, 0, 0])
