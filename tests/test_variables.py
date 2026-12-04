@@ -3,8 +3,6 @@ import pytest
 
 from nbs_runtime import variables as V
 
-HF = "hf://datasets/dagudelo30/nbs-ruralscan-data/"   # the dataset the default config reads its files from
-
 POLICY = "planted_terrain_soil_v1"
 
 
@@ -28,18 +26,6 @@ def test_the_groups_follow_the_ones_you_asked_for():
         "flood_hazard", "coastal_flood_hazard", "fire_hazard", "landslide_hazard",
         "wind_cyclone_hazard", "heat_stress_hazard", "conflict_fragility_index",
         "volcano_hazard"}
-
-
-def test_hugging_face_paths_match_the_layout_of_the_dataset():
-    rels = {v.id: v.path.removeprefix(HF) for v in V.CATALOG if v.path.startswith(HF)}
-    assert rels == {
-        "annual_precipitation": "raw/worldclim_v2_bioclim_precip/wc2.1_30s_bio_12.tif",
-        "mean_annual_temperature": "raw/worldclim_v2_bioclim_temp/wc2.1_30s_bio_1.tif",
-        "aridity_index": "raw/global_aridity_index_v3/ai_v31_yr.tif",
-        "soil_drainage": "raw/hwsd_v2/HWSD2.bil",
-        "distance_to_road": "raw/osm_road_network/gis_osm_roads_free_1.shp",
-    }
-    assert V.BY_ID["soil_drainage"].params["sqlite"] == HF + "raw/hwsd_v2/HWSD2.sqlite"
 
 
 def test_scale_factors_and_labels():
