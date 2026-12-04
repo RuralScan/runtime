@@ -184,6 +184,12 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "OrRd",
         "plausible": (0.0, 366.0),
     },
+    "drought_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "YlOrBr_r",
+        "plausible": (0.0, 1.0),
+    },
     "volcano_hazard": {
         "group": "Project risk",
         "subgroup": "Hazards",

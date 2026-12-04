@@ -213,3 +213,16 @@ dataset = "Smithsonian Global Volcanism Program, Volcanoes of the World"
 unit = "volcanoes"
 derive = "points_within"
 radius_km = 30
+
+# How far rain drops in a bad year: the 1-in-`dry_year` dry year's rain over a normal year's.
+# Lower is riskier. It compares places, which SPEI cannot: SPEI scores each place against itself.
+[drought_hazard]
+label = "Rain in a 1-in-10 dry year, as a share of normal"
+source = "https://huggingface.co/datasets/CGIAR-CDH/spei-chirps-v3-agera5-monthly/resolve/main/spei-chirps-v3-agera5-monthly.zarr"
+band = "precip"
+dataset = "CHIRPS v3 monthly rainfall"
+unit = "share of normal 0-1"
+derive = "dry_year_share"
+dry_year = 10
+first_year = 1991
+last_year = 2020

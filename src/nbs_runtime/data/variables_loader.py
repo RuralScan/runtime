@@ -131,10 +131,10 @@ def _points_within(spec: VarSpec, ctx: LoadContext) -> VariableData:
     return VariableData(spec, hf.points_within_km(spec.path, ctx.grid, spec.params["radius_km"]), "remote")
 
 
-def _days_above(spec: VarSpec, ctx: LoadContext) -> VariableData:
-    p = spec.params
-    name = _slug(f"{spec.id}_{spec.band}_{p['threshold']}_{p['first_year']}_{p['last_year']}_{spec.path}", 120)
-    got = gee.cached_arrays(ctx.cache, name, lambda: {"v": zarr_store.days_above(spec, ctx.grid)}, ctx.verbose)
+def _zarr(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    name = _slug("_".join([spec.id, spec.band or "", *map(str, spec.params.values()), spec.path]), 120)
+    fetch = lambda: {"v": zarr_store.STEPS[spec.derive](spec, ctx.grid)}
+    got = gee.cached_arrays(ctx.cache, name, fetch, ctx.verbose)
     return VariableData(spec, got["v"], "remote (cache)" if ctx.cache is not None else "remote")
 
 
@@ -145,8 +145,9 @@ def _slug(text: str, length: int = 40) -> str:
 # A step named here replaces the plain read; any other derive value is an image step in gee.IMAGE_STEPS.
 _STEPS = {
     "slope": _slope, "soilgrids_0_30": _soilgrids_0_30, "class_shares": _class_shares,
-    "hwsd_drainage": _hwsd_drainage, "distance_to_lines": _distance_to_lines, "days_above": _days_above,
+    "hwsd_drainage": _hwsd_drainage, "distance_to_lines": _distance_to_lines,
     "events_within": _events_within, "points_within": _points_within,
+    **dict.fromkeys(zarr_store.STEPS, _zarr),
 }
 _SOURCES = {FILE: _file, GEE: _gee}
 STEP_NAMES = {*_STEPS, *gee.IMAGE_STEPS}        # includes None: read the source as it is

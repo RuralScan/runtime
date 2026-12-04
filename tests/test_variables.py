@@ -8,7 +8,7 @@ POLICY = "planted_terrain_soil_v1"
 
 def test_every_variable_has_one_id_one_group_and_one_subgroup():
     ids = [v.id for v in V.CATALOG]
-    assert len(ids) == len(set(ids)) == 21
+    assert len(ids) == len(set(ids)) == 22
     assert {v.group for v in V.CATALOG} == set(V.GROUPS)
     tree = V.by_group()
     assert list(tree) == list(V.GROUPS)
@@ -25,7 +25,7 @@ def test_the_groups_follow_the_ones_you_asked_for():
         "accessibility_travel_time", "distance_to_road", "electrification_index", "protected_area_status",
         "flood_hazard", "coastal_flood_hazard", "fire_hazard", "landslide_hazard",
         "wind_cyclone_hazard", "heat_stress_hazard", "conflict_fragility_index",
-        "volcano_hazard"}
+        "volcano_hazard", "drought_hazard"}
 
 
 def test_scale_factors_and_labels():
