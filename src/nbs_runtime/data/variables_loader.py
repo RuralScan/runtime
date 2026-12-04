@@ -64,10 +64,7 @@ def _file(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> V
 
 def _gee(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> VariableData:
     """A single Earth Engine image, cached under its id, asset, parameters and settings."""
-    parts = [spec.id, _slug(spec.path), spec.band or "", *(str(v or "latest") for v in spec.params.values())]
-    if settings:
-        parts.append(per_pixel.name(**settings))
-    name = _slug("_".join(parts), 120)
+    name = _cache_name(spec, per_pixel.name(**settings) if settings else "")
     fetch = lambda: {"v": gee.load_gee_image(spec, ctx.grid, settings=settings, **_kw(ctx))}
     return VariableData(spec, gee.cached_arrays(ctx.cache, name, fetch, ctx.verbose)["v"], _gee_origin(ctx))
 
@@ -132,14 +129,16 @@ def _points_within(spec: VarSpec, ctx: LoadContext) -> VariableData:
 
 
 def _zarr(spec: VarSpec, ctx: LoadContext) -> VariableData:
-    name = _slug("_".join([spec.id, spec.band or "", *map(str, spec.params.values()), spec.path]), 120)
+    name = _cache_name(spec)
     fetch = lambda: {"v": zarr_store.STEPS[spec.derive](spec, ctx.grid)}
     got = gee.cached_arrays(ctx.cache, name, fetch, ctx.verbose)
     return VariableData(spec, got["v"], "remote (cache)" if ctx.cache is not None else "remote")
 
 
-def _slug(text: str, length: int = 40) -> str:
-    return "".join(c if c.isalnum() or c in ".-" else "_" for c in text)[-length:]
+def _cache_name(spec: VarSpec, extra: str = "") -> str:
+    """A name for a cached layer that changes whenever its data or its settings do."""
+    parts = [spec.id, spec.band or "", *(str(v or "latest") for v in spec.params.values()), extra, spec.path]
+    return "".join(c if c.isalnum() or c in ".-" else "_" for c in "_".join(parts))[-120:]
 
 
 # A step named here replaces the plain read; any other derive value is an image step in gee.IMAGE_STEPS.
@@ -151,9 +150,6 @@ _STEPS = {
 }
 _SOURCES = {FILE: _file, GEE: _gee}
 STEP_NAMES = {*_STEPS, *gee.IMAGE_STEPS}        # includes None: read the source as it is
-
-
-ON_THE_GRID = "the limits or curve were applied to grid cells, not to the data's own pixels"
 
 
 def load_variable(spec: VarSpec, ctx: LoadContext, *, above: float | None = None, below: float | None = None,
@@ -181,7 +177,7 @@ def load_variable(spec: VarSpec, ctx: LoadContext, *, above: float | None = None
         else:
             data = _STEPS[spec.derive](spec, ctx)
             data.values = per_pixel.on_array(data.values, **settings)
-            data.notes.append(ON_THE_GRID)
+            data.notes.append("the limits or curve were applied to grid cells, not to the data's own pixels")
     except Exception as exc:        # noqa: BLE001
         # Earth Engine raises its own exception types (not OSError or ValueError), and a failure of one variable
         # must be reported with its reason, not stop the notebook. Ctrl-C is not an Exception and still stops it.

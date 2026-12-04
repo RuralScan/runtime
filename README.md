@@ -77,6 +77,14 @@ band = "accessibility"
 If the data is stored in another unit, say so and give the conversion:
 `stored_unit = "pH x 10"` with `scale = 0.1`. The comments at the top of the file list every key.
 
+## Project risk
+
+What could stop a project or damage it: floods, landslides, cyclones, heat, drought, fire, volcanoes,
+conflict and protected areas. Each is a layer in `config/variables.toml`, and `config/project_risk.toml`
+says what counts as risky and whether a flagged cell is excluded, kept with a warning, or ignored. Each
+factor is flagged on its own; there is no combined score. `notebooks/0X_project_risk.ipynb` maps the
+flags and how much land each rule takes.
+
 ## How it connects to CIAT
 
 `upstream/` holds a read-only, hash-verified copy of one immutable package version
