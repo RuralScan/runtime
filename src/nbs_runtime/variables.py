@@ -160,6 +160,12 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "YlOrRd",
         "plausible": (0.0, 1.0),
     },
+    "wind_cyclone_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "PuRd",
+        "plausible": (0.0, 100.0),
+    },
     "landslide_hazard": {
         "group": "Project risk",
         "subgroup": "Hazards",

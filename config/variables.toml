@@ -156,3 +156,12 @@ dataset = "World Bank / GFDRR Global Landslide Hazard Map (ThinkHazard ranks)"
 unit = "rank 1-4"
 resample = "mode"
 nodata = [255]
+
+# 10-minute mean wind, lower than the 1-minute speeds hurricane categories use. The file name is
+# the storm size in years, from 10 to 10000. About 10 km. Places cyclones do not reach are 0 m/s.
+[wind_cyclone_hazard]
+label = "Cyclone wind speed, 1-in-50-year storm"
+source = "https://zenodo.org/records/7438145/files/STORM_FIXED_RETURN_PERIODS_constant_50_YR_RP.tif"
+dataset = "STORM tropical cyclone wind speed return periods"
+unit = "m/s"
+blank = 0
