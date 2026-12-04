@@ -14,6 +14,8 @@
 #   nodata       values in a file that mean "no data", when the file does not say so itself.
 #   derive       a named calculation, when the variable is computed from the source and not read
 #                as it is. Any other key is an input of that calculation.
+#
+# No thresholds here. What counts as risky is in config/project_risk.toml.
 
 # ---- Climate ----
 # WorldClim 2.1, 1970-2000 average. CIAT's default binding for these two points to CHELSA.

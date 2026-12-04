@@ -35,6 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import per_pixel
 from ..firstpass import Layers
 from ..grid import Grid
 from ..rasters import TOPSOIL_LAYERS, WORLDCOVER_CODES
@@ -451,7 +452,15 @@ IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_compos
                "mosaic": _mosaic}
 
 
-def load_gee_image(spec: VarSpec, grid: Grid, **kw) -> np.ndarray:
-    """Any single-band Earth Engine variable, averaged to the grid and converted to its unit."""
+def load_gee_image(spec: VarSpec, grid: Grid, per_pixel_settings: Mapping | None = None, **kw) -> np.ndarray:
+    """Any single-band Earth Engine variable in its unit, averaged to the grid.
+
+    With per-pixel settings (per_pixel.py: above, below, curve), the calculation is applied to the data's own
+    pixels first.
+    """
     image = IMAGE_STEPS[spec.derive](spec, grid)
-    return load_image_band(grid, image, native_deg(spec), spec.id, **kw) * spec.scale
+    if not per_pixel_settings:
+        return load_image_band(grid, image, native_deg(spec), spec.id, **kw) * spec.scale
+    # the settings are in the variable's unit, so the pixels are converted before they are applied
+    image = per_pixel.on_image(image.multiply(spec.scale), **per_pixel_settings)
+    return load_image_band(grid, image, native_deg(spec), spec.id, **kw)
