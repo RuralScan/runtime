@@ -55,7 +55,9 @@ def _kw(ctx: LoadContext) -> dict:
 def _file(spec: VarSpec, ctx: LoadContext) -> VariableData:
     """A raster file, read onto the grid and converted to its unit."""
     src, origin = hf.raster_source(spec.path, ctx.order, ctx.local_roots, ctx.hf_mode)
-    return VariableData(spec, hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale), origin)
+    values = hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale,
+                                    nodata=spec.params.get("nodata", ()))
+    return VariableData(spec, values, origin)
 
 
 def _gee(spec: VarSpec, ctx: LoadContext) -> VariableData:

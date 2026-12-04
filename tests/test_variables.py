@@ -10,7 +10,7 @@ POLICY = "planted_terrain_soil_v1"
 
 def test_every_variable_has_one_id_one_group_and_one_subgroup():
     ids = [v.id for v in V.CATALOG]
-    assert len(ids) == len(set(ids)) == 14
+    assert len(ids) == len(set(ids)) == 15
     assert {v.group for v in V.CATALOG} == set(V.GROUPS)
     tree = V.by_group()
     assert list(tree) == list(V.GROUPS)
@@ -25,11 +25,11 @@ def test_the_groups_follow_the_ones_you_asked_for():
         "annual_precipitation", "mean_annual_temperature", "aridity_index"}
     assert {v.id for subs in tree["Project risk"].values() for v in subs} == {
         "accessibility_travel_time", "distance_to_road", "electrification_index", "protected_area_status",
-        "flood_hazard"}
+        "flood_hazard", "landslide_hazard"}
 
 
 def test_hugging_face_paths_match_the_layout_of_the_dataset():
-    rels = {v.id: v.path.removeprefix(HF) for v in V.CATALOG if v.source == V.FILE}
+    rels = {v.id: v.path.removeprefix(HF) for v in V.CATALOG if v.path.startswith(HF)}
     assert rels == {
         "annual_precipitation": "raw/worldclim_v2_bioclim_precip/wc2.1_30s_bio_12.tif",
         "mean_annual_temperature": "raw/worldclim_v2_bioclim_temp/wc2.1_30s_bio_1.tif",

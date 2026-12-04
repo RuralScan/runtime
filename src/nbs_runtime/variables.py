@@ -31,6 +31,7 @@ LAND_COVER_LABELS = {
     60: "Bare / sparse vegetation", 70: "Snow and ice", 80: "Permanent water",
     90: "Herbaceous wetland", 95: "Mangroves", 100: "Moss and lichen",
 }
+LANDSLIDE_LABELS = {1: "Very low", 2: "Low", 3: "Medium", 4: "High"}
 DRAINAGE_LABELS = {
     1: "E: excessively drained", 2: "SE: somewhat excessively", 3: "W: well drained",
     4: "MW: moderately well", 5: "I: imperfectly drained", 6: "P: poorly drained", 7: "VP: very poorly drained",
@@ -152,6 +153,14 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "subgroup": "Hazards",
         "cmap": "Blues",
         "plausible": (0.0, 50.0),
+    },
+    "landslide_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "YlOrBr",
+        "kind": "categorical",
+        "plausible": (1.0, 4.0),
+        "class_labels": LANDSLIDE_LABELS,
     },
 }
 

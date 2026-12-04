@@ -11,6 +11,7 @@
 #   stored_unit  the unit the data is stored in, when it is not `unit`. It always comes with
 #   scale        `scale`: stored value x scale = value in `unit`.
 #   resample     "average" (default) or "mode" for class ids, when a file is read onto the grid.
+#   nodata       values in a file that mean "no data", when the file does not say so itself.
 #   derive       a named calculation, when the variable is computed from the source and not read
 #                as it is. Any other key is an input of that calculation.
 
@@ -135,3 +136,13 @@ dataset = "JRC Global River Flood Hazard Maps v2.1"
 unit = "m"
 derive = "mosaic"              # the collection comes as tiles
 blank = 0
+
+# Rainfall- and earthquake-triggered landslides combined, in the four ranks of the World Bank's
+# ThinkHazard tool: 1 very low, 2 low, 3 medium, 4 high. About 1 km.
+[landslide_hazard]
+label = "Landslide hazard rank"
+source = "https://datacatalogfiles.worldbank.org/ddh-published/0037584/DR0045417/LS_TH_COG.tif"
+dataset = "World Bank / GFDRR Global Landslide Hazard Map (ThinkHazard ranks)"
+unit = "rank 1-4"
+resample = "mode"
+nodata = [255]

@@ -73,11 +73,11 @@ def synthetic_variable(spec, grid: Grid, seed: int = 1, nodata_share: float = 0.
     """A made-up array with a plausible range for one catalog variable (a pipeline test, never real data)."""
     rng = np.random.default_rng(zlib.crc32(spec.id.encode()) + seed)       # stable across runs, unlike hash()
     f = smooth_field(rng, grid.shape)
-    if spec.id == "land_cover":
+    if spec.id == "soil_drainage":
+        out = np.minimum(1 + (f * 7).astype(int), 7).astype(float)
+    elif spec.class_labels:
         codes = np.array(sorted(spec.class_labels))
         out = codes[np.minimum((f * len(codes)).astype(int), len(codes) - 1)].astype(float)
-    elif spec.id == "soil_drainage":
-        out = np.minimum(1 + (f * 7).astype(int), 7).astype(float)
     else:
         lo, hi = _SYNTH_RANGE[spec.id]
         shaped = f**2 if spec.id in ("slope", "electrification_index", "protected_area_status", "flood_hazard") else f
