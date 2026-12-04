@@ -452,15 +452,12 @@ IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_compos
                "mosaic": _mosaic}
 
 
-def load_gee_image(spec: VarSpec, grid: Grid, per_pixel_settings: Mapping | None = None, **kw) -> np.ndarray:
+def load_gee_image(spec: VarSpec, grid: Grid, settings: Mapping | None = None, **kw) -> np.ndarray:
     """Any single-band Earth Engine variable in its unit, averaged to the grid.
 
-    With per-pixel settings (per_pixel.py: above, below, curve), the calculation is applied to the data's own
-    pixels first.
+    `settings` are per_pixel.py's above, below and curve: applied to the data's own pixels before the average.
     """
-    image = IMAGE_STEPS[spec.derive](spec, grid)
-    if not per_pixel_settings:
-        return load_image_band(grid, image, native_deg(spec), spec.id, **kw) * spec.scale
-    # the settings are in the variable's unit, so the pixels are converted before they are applied
-    image = per_pixel.on_image(image.multiply(spec.scale), **per_pixel_settings)
+    image = IMAGE_STEPS[spec.derive](spec, grid).multiply(spec.scale)        # into the variable's unit
+    if settings:
+        image = per_pixel.on_image(image, **settings)
     return load_image_band(grid, image, native_deg(spec), spec.id, **kw)

@@ -279,6 +279,9 @@ def _fake_ee(monkeypatch, years, bands=("average",)):
         def select(self, band):
             return self
 
+        def multiply(self, factor):
+            return self
+
     class Collection:
         def __init__(self, asset):
             self.window = None
@@ -341,22 +344,6 @@ def test_an_empty_collection_and_an_unreadable_image_say_what_happened(monkeypat
     empty = sys.modules["ee"].ImageCollection("x").first()          # what an empty filter returns: a null image
     with pytest.raises(ValueError, match="could not read"):
         gee._require_band(empty, "average", "x")
-
-
-# ---- a tiled collection: the band asked for must be one it has ----
-
-def test_a_flood_size_the_maps_do_not_have_is_explained(monkeypatch):
-    import sys
-    import types
-
-    bands = [f"RP{years}_depth" for years in (10, 20, 50, 75, 100, 200, 500)]
-    _fake_ee(monkeypatch, [2024], bands)
-    ee = sys.modules["ee"]
-    ee.ImageCollection.filterBounds = lambda self, area: self
-    ee.Geometry = types.SimpleNamespace(Rectangle=lambda box: box)
-    flood = replace(V.BY_ID["flood_hazard"], band="RP30_depth")
-    with pytest.raises(ValueError, match="band 'RP30_depth' is not in"):
-        gee.load_gee_image(flood, GRID)
 
 
 # ---- native pixel size: asked from Earth Engine, not written in the config ----

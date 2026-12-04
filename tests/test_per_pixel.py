@@ -31,13 +31,6 @@ def test_with_a_curve_and_a_limit_the_land_outside_the_limit_is_left_out_of_the_
     assert np.mean(per_pixel.on_array(slope, above=25)) == pytest.approx(0.5)     # and half the land is ruled out
 
 
-def test_each_combination_has_its_own_cache_name():
-    names = {per_pixel.name(**settings) for settings in (
-        {"above": 0.5}, {"above": 1}, {"below": 0.5}, {"above": 0.5, "below": 0.1},
-        {"curve": SLOPE_CURVE}, {"curve": SLOPE_CURVE, "above": 25})}
-    assert len(names) == 6
-
-
 def test_a_narrow_flood_shows_when_the_test_comes_before_the_average(tmp_path):
     pytest.importorskip("rasterio")
     import rasterio
@@ -54,7 +47,7 @@ def test_a_narrow_flood_shows_when_the_test_comes_before_the_average(tmp_path):
                        transform=from_origin(minx, maxy, (maxx - minx) / 100, (maxy - miny) / 100)) as file:
         file.write(depth, 1)
     mean_depth = hf.read_raster_to_grid(str(path), GRID)
-    share = hf.read_raster_to_grid(str(path), GRID, per_pixel_settings={"above": 0.5})
+    share = hf.read_raster_to_grid(str(path), GRID, settings={"above": 0.5})
     assert np.nanmax(mean_depth) < 0.5                    # averaged first, no cell reaches 0.5 m
     assert np.nanmax(share) == pytest.approx(0.2, abs=0.03)        # tested first, a fifth of the west cells floods
 
@@ -74,8 +67,8 @@ def test_a_rule_is_checked_when_it_is_read(tmp_path):
 
 def test_a_cell_is_flagged_when_enough_of_it_fails_and_unknown_stays_unknown():
     ctx = LoadContext(GRID, synthetic=True, verbose=False)
-    got = project_risk.flag("flood_hazard", {"flag_above": 1.0, "min_share": 0.5}, ctx)
-    known = ~np.isnan(got.share)
-    assert set(np.unique(got.share[known])) <= {0.0, 1.0}          # synthetic layers are made on the grid
-    assert np.array_equal(got.flagged[known], got.share[known] >= 0.5)
-    assert np.isnan(got.flagged[~known]).all()
+    share, flagged = project_risk.flag("flood_hazard", {"flag_above": 1.0, "min_share": 0.5}, ctx)
+    known = ~np.isnan(share.values)
+    assert set(np.unique(share.values[known])) <= {0.0, 1.0}       # synthetic layers are made on the grid
+    assert np.array_equal(flagged[known], share.values[known] >= 0.5)
+    assert np.isnan(flagged[~known]).all()

@@ -154,15 +154,15 @@ def check_access(repo: str = DEFAULT_REPO, rel: str = "raw/hwsd_v2/HWSD2.hdr", t
 
 # ------------------------------------------------------------------ rasters
 def read_raster_to_grid(source: str, grid: Grid, resampling: str = "average", scale: float = 1.0,
-                        nodata: Sequence[float] = (), per_pixel_settings: Mapping[str, Any] | None = None) -> np.ndarray:
+                        nodata: Sequence[float] = (), settings: Mapping[str, Any] | None = None) -> np.ndarray:
     """The values of a raster over the grid, as a (rows, columns) array with NaN where there is no data.
 
     Only the part of the raster under the grid is read. `average` is for continuous values (it averages the
     fine cells under each grid cell), `mode` and `nearest` keep whole class codes. `scale` multiplies the
     result once (for example 0.0001 for the aridity index).
 
-    With per-pixel settings (per_pixel.py: above, below, curve), the raster's own pixels are converted to their
-    unit, the calculation is applied to them, and the result is averaged to the grid whatever `resampling` says.
+    `settings` are per_pixel.py's above, below and curve: the raster's own pixels are converted to their unit,
+    the calculation is applied to them, and the result is averaged to the grid whatever `resampling` says.
     """
     import rasterio
     from rasterio.enums import Resampling
@@ -187,7 +187,7 @@ def read_raster_to_grid(source: str, grid: Grid, resampling: str = "average", sc
     try:
         with rasterio.Env(**env), rasterio.open(source) as src:
             src_nodata = src.nodata
-            if per_pixel_settings:
+            if settings:
                 crs = src.crs or "EPSG:4326"
                 # one pixel more on every side, so the cells at the edge see all the pixels they overlap
                 window = from_bounds(*transform_bounds("EPSG:4326", crs, *grid.bbox), src.transform)
@@ -197,7 +197,7 @@ def read_raster_to_grid(source: str, grid: Grid, resampling: str = "average", sc
                 for value in nodata:
                     fine[np.isclose(fine, value)] = np.nan
                 reproject(
-                    source=per_pixel.on_array(fine * scale, **per_pixel_settings), destination=dst,
+                    source=per_pixel.on_array(fine * scale, **settings), destination=dst,
                     src_transform=src.window_transform(window), src_crs=crs, src_nodata=np.nan,
                     dst_transform=dst_transform, dst_crs="EPSG:4326", dst_nodata=np.nan, resampling=Resampling.average,
                 )

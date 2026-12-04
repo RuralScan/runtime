@@ -1,11 +1,10 @@
-"""Project-risk flags: the cells where a layer fails a stated test over enough of their area.
+"""Project-risk flags: the cells where a layer is outside a stated limit over enough of their area.
 
 The rules are in config/project_risk.toml. Each factor is flagged on its own. Nothing here adds
 factors together, and nothing here changes a suitability result.
 """
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -30,19 +29,13 @@ def read_rules(path: Path | str = CONFIG) -> dict[str, dict]:
     return rules
 
 
-@dataclass
-class Flag:
-    data: VariableData                 # where the layer came from, or why it could not be loaded
-    rule: Mapping
-    share: np.ndarray | None           # the share of each cell outside the limits; NaN where unknown
-    flagged: np.ndarray | None         # 1 flagged, 0 not flagged, NaN unknown
+def flag(variable: str, rule: Mapping, ctx: LoadContext) -> tuple[VariableData, np.ndarray | None]:
+    """One variable's flag on the grid: 1 flagged, 0 not flagged, NaN unknown.
 
-
-def flag(variable: str, rule: Mapping, ctx: LoadContext) -> Flag:
-    """One variable's flag on the grid."""
-    data = load_variable(BY_ID[variable], ctx, **{LIMITS[key]: rule[key] for key in LIMITS if key in rule})
-    if not data.ok:
-        return Flag(data, rule, None, None)
-    share = data.values
-    flagged = np.where(np.isnan(share), np.nan, share >= rule["min_share"])
-    return Flag(data, rule, share, flagged)
+    Comes with the layer it was made from, whose values are the share of each cell outside the limits.
+    The flag is None when the layer could not be loaded; the layer then says why.
+    """
+    share = load_variable(BY_ID[variable], ctx, **{LIMITS[key]: rule[key] for key in LIMITS if key in rule})
+    if not share.ok:
+        return share, None
+    return share, np.where(np.isnan(share.values), np.nan, share.values >= rule["min_share"])

@@ -57,7 +57,7 @@ def _file(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> V
     """A raster file, read onto the grid and converted to its unit."""
     src, origin = hf.raster_source(spec.path, ctx.order, ctx.local_roots, ctx.hf_mode)
     values = hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale,
-                                    nodata=spec.params.get("nodata", ()), per_pixel_settings=settings)
+                                    nodata=spec.params.get("nodata", ()), settings=settings)
     return VariableData(spec, values, origin)
 
 
@@ -67,7 +67,7 @@ def _gee(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> Va
     if settings:
         parts.append(per_pixel.name(**settings))
     name = _slug("_".join(parts), 120)
-    fetch = lambda: {"v": gee.load_gee_image(spec, ctx.grid, per_pixel_settings=settings, **_kw(ctx))}
+    fetch = lambda: {"v": gee.load_gee_image(spec, ctx.grid, settings=settings, **_kw(ctx))}
     return VariableData(spec, gee.cached_arrays(ctx.cache, name, fetch, ctx.verbose)["v"], _gee_origin(ctx))
 
 
