@@ -434,7 +434,21 @@ def _polygon_share(spec: VarSpec, grid: Grid):
             .setDefaultProjection(ee.Projection("EPSG:4326").atScale(native_m(spec))))
 
 
-IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_composite, "polygon_share": _polygon_share}
+def _mosaic(spec: VarSpec, grid: Grid):
+    """A collection stored as tiles, joined into one image. `blank` is the value where no tile has data."""
+    import ee
+
+    tiles = ee.ImageCollection(spec.path).filterBounds(ee.Geometry.Rectangle(list(grid.bbox)))
+    _require_band(tiles.first(), spec.band, spec.path)
+    band = tiles.select(spec.band)
+    image = band.mosaic()
+    if "blank" in spec.params:
+        image = image.unmask(spec.params["blank"])
+    return image.setDefaultProjection(band.first().projection())      # a mosaic forgets its pixel grid
+
+
+IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_composite, "polygon_share": _polygon_share,
+               "mosaic": _mosaic}
 
 
 def load_gee_image(spec: VarSpec, grid: Grid, **kw) -> np.ndarray:

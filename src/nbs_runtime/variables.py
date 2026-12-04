@@ -147,6 +147,12 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "plausible": (0.0, 1.0),
         "cost": "slow",
     },
+    "flood_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "Blues",
+        "plausible": (0.0, 50.0),
+    },
 }
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "variables.toml"

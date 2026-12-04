@@ -65,6 +65,7 @@ _SYNTH_RANGE = {
     "soil_ph": (4.8, 8.2), "soil_organic_carbon": (8.0, 70.0), "slope": (0.0, 30.0),
     "tree_canopy_cover": (0.0, 95.0), "accessibility_travel_time": (15.0, 900.0),
     "distance_to_road": (0.0, 25.0), "electrification_index": (0.0, 6.0), "protected_area_status": (0.0, 1.0),
+    "flood_hazard": (0.0, 4.0),
 }
 
 
@@ -79,7 +80,7 @@ def synthetic_variable(spec, grid: Grid, seed: int = 1, nodata_share: float = 0.
         out = np.minimum(1 + (f * 7).astype(int), 7).astype(float)
     else:
         lo, hi = _SYNTH_RANGE[spec.id]
-        shaped = f**2 if spec.id in ("slope", "electrification_index", "protected_area_status") else f
+        shaped = f**2 if spec.id in ("slope", "electrification_index", "protected_area_status", "flood_hazard") else f
         out = lo + (hi - lo) * shaped
     gaps = rng.random(grid.shape) < nodata_share
     return np.where(gaps, np.nan, out)

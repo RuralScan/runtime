@@ -122,3 +122,16 @@ source = "gee:WCMC/WDPA/current/polygons"
 dataset = "WDPA (World Database on Protected Areas)"
 unit = "share 0-1"
 derive = "polygon_share"       # the share of each cell inside a polygon
+
+# River floods only: no coastal or rain-on-land flooding. The band picks how rare the flood is, in
+# years: RP10, RP20, RP50, RP75, RP100, RP200 or RP500. The data holds a depth only where water
+# reaches, so everywhere else is 0 m (`blank`). That includes the sea and islands too small for
+# the river model: they read as dry, not as unknown.
+[flood_hazard]
+label = "River flood depth, 1-in-20-year flood"
+source = "gee:JRC/CEMS_GLOFAS/FloodHazard/v2_1"
+band = "RP20_depth"
+dataset = "JRC Global River Flood Hazard Maps v2.1"
+unit = "m"
+derive = "mosaic"              # the collection comes as tiles
+blank = 0
