@@ -436,10 +436,16 @@ def _polygon_share(spec: VarSpec, grid: Grid):
 
 
 def _mosaic(spec: VarSpec, grid: Grid):
-    """A collection stored as tiles, as one image. `blank` fills where no tile has data."""
+    """A collection stored as tiles, as one image. `blank` fills where no tile has data.
+
+    `where` keeps only the images whose properties have the given values, for a collection that holds
+    several scenarios.
+    """
     import ee
 
     tiles = ee.ImageCollection(spec.path).filterBounds(ee.Geometry.Rectangle(list(grid.bbox)))
+    for name, value in spec.params.get("where", {}).items():
+        tiles = tiles.filter(ee.Filter.eq(name, value))
     _require_band(tiles.first(), spec.band, spec.path)
     band = tiles.select(spec.band)
     image = band.mosaic()
