@@ -154,6 +154,12 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "Blues",
         "plausible": (0.0, 50.0),
     },
+    "fire_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "YlOrRd",
+        "plausible": (0.0, 1.0),
+    },
     "landslide_hazard": {
         "group": "Project risk",
         "subgroup": "Hazards",

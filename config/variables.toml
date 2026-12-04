@@ -139,6 +139,19 @@ unit = "m"
 derive = "mosaic"              # the collection comes as tiles
 blank = 0
 
+# How often the land burns: the share of the years from `first_year` to `last_year` in which a
+# fire was seen. The satellite sees at about 500 m, so small fires are missed. The sea reads as
+# unburned, not as unknown.
+[fire_hazard]
+label = "Share of years with a fire"
+source = "gee:MODIS/061/MCD64A1"
+band = "BurnDate"
+dataset = "MODIS burned area (MCD64A1 v6.1)"
+unit = "share of years 0-1"
+derive = "burned_share"
+first_year = 2001
+last_year = 2025
+
 # Rainfall- and earthquake-triggered landslides combined, in the four ranks of the World Bank's
 # ThinkHazard tool: 1 very low, 2 low, 3 medium, 4 high. About 1 km.
 [landslide_hazard]

@@ -448,8 +448,28 @@ def _mosaic(spec: VarSpec, grid: Grid):
     return image.setDefaultProjection(band.first().projection())      # a mosaic forgets its pixel grid
 
 
+def _burned_share(spec: VarSpec, grid: Grid):
+    """The share of years in which each pixel burned, from a collection of monthly burn dates."""
+    import ee
+
+    first_year, last_year = spec.params["first_year"], spec.params["last_year"]
+    years = collection_years(spec.path)
+    if first_year not in years or last_year not in years:
+        raise ValueError(f"{spec.path} has {years[0]} to {years[-1]}; asked for {first_year} to {last_year}")
+    _require_band(ee.ImageCollection(spec.path).first(), spec.band, spec.path)
+    months = ee.ImageCollection(spec.path).select(spec.band)
+
+    def burned_in(year):
+        start = ee.Date.fromYMD(year, 1, 1)
+        # a month holds a value only where it burned, so a pixel with none all year did not burn
+        return months.filterDate(start, start.advance(1, "year")).max().unmask(0).gt(0)
+
+    burned = ee.ImageCollection(ee.List.sequence(first_year, last_year).map(burned_in)).mean()
+    return burned.setDefaultProjection(months.first().projection())      # a mean of images forgets its pixel grid
+
+
 IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_composite, "polygon_share": _polygon_share,
-               "mosaic": _mosaic}
+               "mosaic": _mosaic, "burned_share": _burned_share}
 
 
 def load_gee_image(spec: VarSpec, grid: Grid, settings: Mapping | None = None, **kw) -> np.ndarray:
