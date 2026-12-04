@@ -57,7 +57,8 @@ def _file(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> V
     """A raster file, read onto the grid and converted to its unit."""
     src, origin = hf.raster_source(spec.path, ctx.order, ctx.local_roots, ctx.hf_mode)
     values = hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale,
-                                    nodata=spec.params.get("nodata", ()), settings=settings)
+                                    nodata=spec.params.get("nodata", ()), settings=settings,
+                                    blank=spec.params.get("blank"))
     return VariableData(spec, values, origin)
 
 

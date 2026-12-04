@@ -154,7 +154,8 @@ def check_access(repo: str = DEFAULT_REPO, rel: str = "raw/hwsd_v2/HWSD2.hdr", t
 
 # ------------------------------------------------------------------ rasters
 def read_raster_to_grid(source: str, grid: Grid, resampling: str = "average", scale: float = 1.0,
-                        nodata: Sequence[float] = (), settings: Mapping[str, Any] | None = None) -> np.ndarray:
+                        nodata: Sequence[float] = (), settings: Mapping[str, Any] | None = None,
+                        blank: float | None = None) -> np.ndarray:
     """The values of a raster over the grid, as a (rows, columns) array with NaN where there is no data.
 
     Only the part of the raster under the grid is read. `average` is for continuous values (it averages the
@@ -162,6 +163,7 @@ def read_raster_to_grid(source: str, grid: Grid, resampling: str = "average", sc
     result once (for example 0.0001 for the aridity index).
 
     `settings` (per_pixel.py) are applied to the raster's own pixels, which are then averaged.
+    `blank` is the value of the pixels the file marks as no data, when that means none of the thing measured.
     """
     import rasterio
     from rasterio.enums import Resampling
@@ -186,19 +188,22 @@ def read_raster_to_grid(source: str, grid: Grid, resampling: str = "average", sc
     try:
         with rasterio.Env(**env), rasterio.open(source) as src:
             src_nodata = src.nodata
-            if settings:
+            if settings or blank is not None:
                 crs = src.crs or "EPSG:4326"
                 # one pixel more on every side, so the cells at the edge see all the pixels they overlap
                 window = from_bounds(*transform_bounds("EPSG:4326", crs, *grid.bbox), src.transform)
                 window = Window(math.floor(window.col_off) - 1, math.floor(window.row_off) - 1,
                                 math.ceil(window.width) + 3, math.ceil(window.height) + 3)
-                fine = src.read(1, window=window, boundless=True, masked=True).astype(float).filled(np.nan)
+                fine = src.read(1, window=window, boundless=True, masked=True).astype(float)
+                fine = fine.filled(np.nan if blank is None else blank) * scale
                 for value in nodata:
-                    fine[np.isclose(fine, value)] = np.nan
+                    fine[np.isclose(fine, value * scale)] = np.nan
+                if settings:
+                    fine, method = per_pixel.on_array(fine, **settings), Resampling.average
                 reproject(
-                    source=per_pixel.on_array(fine * scale, **settings), destination=dst,
+                    source=fine, destination=dst,
                     src_transform=src.window_transform(window), src_crs=crs, src_nodata=np.nan,
-                    dst_transform=dst_transform, dst_crs="EPSG:4326", dst_nodata=np.nan, resampling=Resampling.average,
+                    dst_transform=dst_transform, dst_crs="EPSG:4326", dst_nodata=np.nan, resampling=method,
                 )
                 return dst.astype(float)
             reproject(

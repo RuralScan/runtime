@@ -52,6 +52,26 @@ def test_a_narrow_flood_shows_when_the_test_comes_before_the_average(tmp_path):
     assert np.nanmax(share) == pytest.approx(0.2, abs=0.03)        # tested first, a fifth of the west cells floods
 
 
+def test_blank_turns_a_files_no_data_into_none_of_the_hazard(tmp_path):
+    pytest.importorskip("rasterio")
+    import rasterio
+    from rasterio.transform import from_origin
+
+    from nbs_runtime.data import hf
+
+    # wind on the west half, and the file's no-data value (0) where no cyclone reaches
+    minx, miny, maxx, maxy = GRID.bbox
+    wind = np.zeros((100, 100), dtype="float32")
+    wind[:, :50] = 40.0
+    path = tmp_path / "wind.tif"
+    with rasterio.open(path, "w", driver="GTiff", height=100, width=100, count=1, dtype="float32", crs="EPSG:4326",
+                       nodata=0, transform=from_origin(minx, maxy, (maxx - minx) / 100, (maxy - miny) / 100)) as file:
+        file.write(wind, 1)
+    assert np.isnan(hf.read_raster_to_grid(str(path), GRID)).any()
+    filled = hf.read_raster_to_grid(str(path), GRID, blank=0)
+    assert not np.isnan(filled).any() and filled[0, 0] == pytest.approx(40) and filled[0, -1] == 0
+
+
 def test_a_rule_is_checked_when_it_is_read(tmp_path):
     assert set(project_risk.read_rules()) <= set(project_risk.BY_ID)
     for text, message in (("[flood_hazard]\nabvoe = 1\nmin_share = 0.1\n", "above or below"),

@@ -12,6 +12,8 @@
 #   scale        `scale`: stored value x scale = value in `unit`.
 #   resample     "average" (default) or "mode" for class ids, when a file is read onto the grid.
 #   nodata       values in a file that mean "no data", when the file does not say so itself.
+#   blank        the value where the source has no data, when that means none of the thing
+#                measured: no flood, no cyclone. Without it, those places are unknown.
 #   derive       a named calculation, when the variable is computed from the source and not read
 #                as it is. Any other key is an input of that calculation.
 
