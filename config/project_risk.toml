@@ -1,0 +1,20 @@
+# What counts as risky, one table per variable of config/variables.toml. A team that tolerates
+# less risk lowers the numbers; one that tolerates more raises them, or removes a table.
+#
+#   flag_above   a limit, in the variable's unit: a value over this fails. `flag_below` is the
+#                same for values under a limit. A rule can have both.
+#   min_share    a cell is flagged when at least this share of it fails (0 to 1).
+#
+# The limits are applied to the data's own pixels, before they are averaged to the grid, so a narrow
+# floodplain inside a large cell still shows. Each factor is flagged on its own: there is no
+# combined score.
+#
+# Only the 0.5 m flood depth has been agreed. The other numbers are starting values.
+
+[flood_hazard]
+flag_above = 0.5       # metres of water
+min_share = 0.1
+
+[landslide_hazard]
+flag_above = 3         # rank: only 4 (high) is over 3
+min_share = 0.5

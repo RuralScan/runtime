@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from nbs_runtime import per_pixel
+from nbs_runtime import per_pixel, project_risk
+from nbs_runtime.data.variables_loader import LoadContext
 from nbs_runtime.grid import Grid
 
 GRID = Grid.from_bbox((-72.5, 18.5, -72.4, 18.6), 5000)
@@ -56,3 +57,25 @@ def test_a_narrow_flood_shows_when_the_test_comes_before_the_average(tmp_path):
     share = hf.read_raster_to_grid(str(path), GRID, per_pixel_settings={"above": 0.5})
     assert np.nanmax(mean_depth) < 0.5                    # averaged first, no cell reaches 0.5 m
     assert np.nanmax(share) == pytest.approx(0.2, abs=0.03)        # tested first, a fifth of the west cells floods
+
+
+def test_a_rule_is_checked_when_it_is_read(tmp_path):
+    assert set(project_risk.read_rules()) <= set(project_risk.BY_ID)
+    for text, message in (("[flood_hazard]\nflag_abvoe = 1\nmin_share = 0.1\n", "flag_above or flag_below"),
+                          ("[flood_hazard]\nmin_share = 0.1\n", "flag_above or flag_below"),
+                          ("[flood_hazard]\nflag_above = 1\n", "min_share"),
+                          ("[flood_hazard]\nflag_above = 1\nmin_share = 5\n", "from 0 to 1"),
+                          ("[floods]\nflag_above = 1\nmin_share = 0.1\n", "not a variable")):
+        path = tmp_path / "rules.toml"
+        path.write_text(text)
+        with pytest.raises(ValueError, match=message):
+            project_risk.read_rules(path)
+
+
+def test_a_cell_is_flagged_when_enough_of_it_fails_and_unknown_stays_unknown():
+    ctx = LoadContext(GRID, synthetic=True, verbose=False)
+    got = project_risk.flag("flood_hazard", {"flag_above": 1.0, "min_share": 0.5}, ctx)
+    known = ~np.isnan(got.share)
+    assert set(np.unique(got.share[known])) <= {0.0, 1.0}          # synthetic layers are made on the grid
+    assert np.array_equal(got.flagged[known], got.share[known] >= 0.5)
+    assert np.isnan(got.flagged[~known]).all()
