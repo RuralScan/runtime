@@ -127,6 +127,10 @@ def _events_within(spec: VarSpec, ctx: LoadContext) -> VariableData:
     return VariableData(spec, values, "remote")
 
 
+def _points_within(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    return VariableData(spec, hf.points_within_km(spec.path, ctx.grid, spec.params["radius_km"]), "remote")
+
+
 def _days_above(spec: VarSpec, ctx: LoadContext) -> VariableData:
     p = spec.params
     name = _slug(f"{spec.id}_{spec.band}_{p['threshold']}_{p['first_year']}_{p['last_year']}_{spec.path}", 120)
@@ -142,7 +146,7 @@ def _slug(text: str, length: int = 40) -> str:
 _STEPS = {
     "slope": _slope, "soilgrids_0_30": _soilgrids_0_30, "class_shares": _class_shares,
     "hwsd_drainage": _hwsd_drainage, "distance_to_lines": _distance_to_lines, "days_above": _days_above,
-    "events_within": _events_within,
+    "events_within": _events_within, "points_within": _points_within,
 }
 _SOURCES = {FILE: _file, GEE: _gee}
 STEP_NAMES = {*_STEPS, *gee.IMAGE_STEPS}        # includes None: read the source as it is

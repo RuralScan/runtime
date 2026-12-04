@@ -134,7 +134,7 @@ is in `config/variables.toml`; how it looks is in `variables.py`:
 | Climate variables | Rainfall and temperature; Dryness | annual_precipitation, mean_annual_temperature, aridity_index |
 | Soil | Fertility; Water | soil_ph, soil_organic_carbon, soil_drainage |
 | Terrain and land | Topography; Land cover and vegetation | slope, land_cover, tree_canopy_cover |
-| Project risk | Access and energy; Legal and protection; Security; Hazards | accessibility_travel_time, distance_to_road, electrification_index, protected_area_status, flood_hazard, coastal_flood_hazard, fire_hazard, landslide_hazard, wind_cyclone_hazard, heat_stress_hazard, conflict_fragility_index |
+| Project risk | Access and energy; Legal and protection; Security; Hazards | accessibility_travel_time, distance_to_road, electrification_index, protected_area_status, flood_hazard, coastal_flood_hazard, fire_hazard, landslide_hazard, wind_cyclone_hazard, heat_stress_hazard, volcano_hazard, conflict_fragility_index |
 
 The groups follow CIAT's own `group_id` (climatic, edaphic, topographic, land use, socio-economic, governance, infrastructure). The role of
 each variable in CIAT's package (a score, a gate, a mask, an operational scenario) is read from the pinned package at run time and shown

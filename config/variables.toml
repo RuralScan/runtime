@@ -203,3 +203,13 @@ derive = "events_within"
 radius_km = 10
 first_year = 2023
 last_year = 2024
+
+# Every volcano known to have erupted in the last 12,000 years, as a point. Lava, hot flows and
+# heavy ash mostly fall within about 30 km; lighter ash and mudflows can reach farther.
+[volcano_hazard]
+label = "Volcanoes within 30 km"
+source = "https://webservices.volcano.si.edu/geoserver/GVP-VOTW/ows?service=WFS&version=2.0.0&request=GetFeature&typeName=GVP-VOTW:Smithsonian_VOTW_Holocene_Volcanoes&outputFormat=application/json"
+dataset = "Smithsonian Global Volcanism Program, Volcanoes of the World"
+unit = "volcanoes"
+derive = "points_within"
+radius_km = 30

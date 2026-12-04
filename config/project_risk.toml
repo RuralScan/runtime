@@ -30,6 +30,10 @@ min_share = 0.5
 above = 10             # days a year over 35 °C
 min_share = 0.5
 
+[volcano_hazard]
+above = 0              # any volcano within 30 km
+min_share = 0.5
+
 [conflict_fragility_index]
 above = 0.4            # events a year within 10 km: at least one in the last two years
 min_share = 0.5

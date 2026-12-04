@@ -296,26 +296,40 @@ def _cell_centres_m(grid: Grid, epsg: int):
     return gpd.GeoSeries(gpd.points_from_xy(xs.ravel(), ys.ravel()), crs="EPSG:4326").to_crs(epsg=epsg).values
 
 
+def _count_within_km(lon, lat, grid: Grid, radius_km: float) -> np.ndarray:
+    """How many of the points are within `radius_km` of each cell centre."""
+    import geopandas as gpd
+    from shapely.strtree import STRtree
+
+    minx, miny, maxx, maxy = grid.bbox
+    pad = radius_km / 100 + 0.1                                   # degrees, more than the radius anywhere
+    near = (lon >= minx - pad) & (lon <= maxx + pad) & (lat >= miny - pad) & (lat <= maxy + pad)
+    epsg = utm_epsg((minx + maxx) / 2, (miny + maxy) / 2)
+    points = gpd.GeoSeries(gpd.points_from_xy(lon[near], lat[near]), crs="EPSG:4326").to_crs(epsg=epsg)
+    cells, _ = STRtree(points.values).query(_cell_centres_m(grid, epsg), predicate="dwithin", distance=radius_km * 1000)
+    return np.bincount(cells, minlength=grid.width * grid.height).reshape(grid.shape).astype(float)
+
+
 def events_within_km(table: str, grid: Grid, radius_km: float, first_year: int, last_year: int) -> np.ndarray:
     """Located events a year within `radius_km` of each cell centre, from a UCDP-style table.
 
     Events placed only to a province or coarser (`where_prec` 4 and up) are left out: they sit on the
     province's centre, not where they happened.
     """
-    import geopandas as gpd
     import pandas as pd
-    from shapely.strtree import STRtree
 
     events = pd.read_csv(table, usecols=["year", "where_prec", "latitude", "longitude"])
-    minx, miny, maxx, maxy = grid.bbox
-    pad = radius_km / 100 + 0.1                                   # degrees, more than the radius anywhere
-    events = events[events.year.between(first_year, last_year) & (events.where_prec <= 3)
-                    & events.longitude.between(minx - pad, maxx + pad) & events.latitude.between(miny - pad, maxy + pad)]
-    epsg = utm_epsg((minx + maxx) / 2, (miny + maxy) / 2)
-    points = gpd.GeoSeries(gpd.points_from_xy(events.longitude, events.latitude), crs="EPSG:4326").to_crs(epsg=epsg)
-    cells, _ = STRtree(points.values).query(_cell_centres_m(grid, epsg), predicate="dwithin", distance=radius_km * 1000)
-    counts = np.bincount(cells, minlength=grid.width * grid.height).reshape(grid.shape)
+    events = events[events.year.between(first_year, last_year) & (events.where_prec <= 3)]
+    counts = _count_within_km(events.longitude.to_numpy(), events.latitude.to_numpy(), grid, radius_km)
     return counts / (last_year - first_year + 1)
+
+
+def points_within_km(path: str, grid: Grid, radius_km: float) -> np.ndarray:
+    """How many mapped points (volcanoes, for example) are within `radius_km` of each cell centre."""
+    import geopandas as gpd
+
+    points = gpd.read_file(path).geometry
+    return _count_within_km(points.x.to_numpy(), points.y.to_numpy(), grid, radius_km)
 
 
 def road_distance_km(shapefile: Path | str, grid: Grid, pad_deg: float = 0.5,
