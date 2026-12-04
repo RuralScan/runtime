@@ -165,3 +165,15 @@ source = "https://zenodo.org/records/7438145/files/STORM_FIXED_RETURN_PERIODS_co
 dataset = "STORM tropical cyclone wind speed return periods"
 unit = "m/s"
 blank = 0
+
+# About 5.5 km, 1981 to now. The first read takes about a minute for a country.
+[heat_stress_hazard]
+label = "Days a year over 35 °C"
+source = "https://huggingface.co/datasets/aaguilar90/chirts-era5-daily/resolve/main/chirts-era5-daily.zarr"
+band = "Tmax"
+dataset = "CHIRTS-ERA5 daily maximum temperature"
+unit = "days per year"
+derive = "days_above"
+threshold = 35
+first_year = 1991
+last_year = 2020

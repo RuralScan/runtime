@@ -15,7 +15,7 @@ from .. import per_pixel
 from ..grid import Grid
 from ..rasters import TOPSOIL_LAYERS, WORLDCOVER_CODES, thickness_weighted
 from ..variables import FILE, GEE, VarSpec
-from . import gee, hf
+from . import gee, hf, zarr_store
 from .cache import LayerCache
 from .synthetic import synthetic_variable
 
@@ -121,6 +121,13 @@ def _distance_to_lines(spec: VarSpec, ctx: LoadContext) -> VariableData:
     return VariableData(spec, hf.road_distance_km(shp, ctx.grid), origin)
 
 
+def _days_above(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    p = spec.params
+    name = _slug(f"{spec.id}_{spec.band}_{p['threshold']}_{p['first_year']}_{p['last_year']}_{spec.path}", 120)
+    got = gee.cached_arrays(ctx.cache, name, lambda: {"v": zarr_store.days_above(spec, ctx.grid)}, ctx.verbose)
+    return VariableData(spec, got["v"], "remote (cache)" if ctx.cache is not None else "remote")
+
+
 def _slug(text: str, length: int = 40) -> str:
     return "".join(c if c.isalnum() or c in ".-" else "_" for c in text)[-length:]
 
@@ -128,7 +135,7 @@ def _slug(text: str, length: int = 40) -> str:
 # A step named here replaces the plain read; any other derive value is an image step in gee.IMAGE_STEPS.
 _STEPS = {
     "slope": _slope, "soilgrids_0_30": _soilgrids_0_30, "class_shares": _class_shares,
-    "hwsd_drainage": _hwsd_drainage, "distance_to_lines": _distance_to_lines,
+    "hwsd_drainage": _hwsd_drainage, "distance_to_lines": _distance_to_lines, "days_above": _days_above,
 }
 _SOURCES = {FILE: _file, GEE: _gee}
 STEP_NAMES = {*_STEPS, *gee.IMAGE_STEPS}        # includes None: read the source as it is
