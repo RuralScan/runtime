@@ -161,8 +161,7 @@ def read_raster_to_grid(source: str, grid: Grid, resampling: str = "average", sc
     fine cells under each grid cell), `mode` and `nearest` keep whole class codes. `scale` multiplies the
     result once (for example 0.0001 for the aridity index).
 
-    `settings` are per_pixel.py's above, below and curve: the raster's own pixels are converted to their unit,
-    the calculation is applied to them, and the result is averaged to the grid whatever `resampling` says.
+    `settings` (per_pixel.py) are applied to the raster's own pixels, which are then averaged.
     """
     import rasterio
     from rasterio.enums import Resampling

@@ -14,8 +14,6 @@
 #   nodata       values in a file that mean "no data", when the file does not say so itself.
 #   derive       a named calculation, when the variable is computed from the source and not read
 #                as it is. Any other key is an input of that calculation.
-#
-# No thresholds here. What counts as risky is in config/project_risk.toml.
 
 # ---- Climate ----
 # WorldClim 2.1, 1970-2000 average. CIAT's default binding for these two points to CHELSA.
@@ -126,22 +124,18 @@ dataset = "WDPA (World Database on Protected Areas)"
 unit = "share 0-1"
 derive = "polygon_share"       # the share of each cell inside a polygon
 
-# River floods only: no coastal or rain-on-land flooding. The band picks how rare the flood is, in
-# years: RP10, RP20, RP50, RP75, RP100, RP200 or RP500. The data holds a depth only where water
-# reaches, so everywhere else is 0 m (`blank`). That includes the sea and islands too small for
-# the river model: they read as dry, not as unknown.
+# River floods only. The band is the flood size in years: RP10, RP20, RP50, RP75, RP100, RP200
+# or RP500. Depth exists only where water reaches, so the rest is 0 m, the sea included.
 [flood_hazard]
 label = "River flood depth, 1-in-20-year flood"
 source = "gee:JRC/CEMS_GLOFAS/FloodHazard/v2_1"
 band = "RP20_depth"
 dataset = "JRC Global River Flood Hazard Maps v2.1"
 unit = "m"
-derive = "mosaic"              # the collection comes as tiles
+derive = "mosaic"
 blank = 0
 
-# How often the land burns: the share of the years from `first_year` to `last_year` in which a
-# fire was seen. The satellite sees at about 500 m, so small fires are missed. The sea reads as
-# unburned, not as unknown.
+# Small fires are missed at about 500 m.
 [fire_hazard]
 label = "Share of years with a fire"
 source = "gee:MODIS/061/MCD64A1"
@@ -152,8 +146,7 @@ derive = "burned_share"
 first_year = 2001
 last_year = 2025
 
-# Rainfall- and earthquake-triggered landslides combined, in the four ranks of the World Bank's
-# ThinkHazard tool: 1 very low, 2 low, 3 medium, 4 high. About 1 km.
+# Rainfall and earthquake landslides combined. 1 very low, 2 low, 3 medium, 4 high. About 1 km.
 [landslide_hazard]
 label = "Landslide hazard rank"
 source = "https://datacatalogfiles.worldbank.org/ddh-published/0037584/DR0045417/LS_TH_COG.tif"

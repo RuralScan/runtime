@@ -436,7 +436,7 @@ def _polygon_share(spec: VarSpec, grid: Grid):
 
 
 def _mosaic(spec: VarSpec, grid: Grid):
-    """A collection stored as tiles, joined into one image. `blank` is the value where no tile has data."""
+    """A collection stored as tiles, as one image. `blank` fills where no tile has data."""
     import ee
 
     tiles = ee.ImageCollection(spec.path).filterBounds(ee.Geometry.Rectangle(list(grid.bbox)))
@@ -449,7 +449,6 @@ def _mosaic(spec: VarSpec, grid: Grid):
 
 
 def _burned_share(spec: VarSpec, grid: Grid):
-    """The share of years in which each pixel burned, from a collection of monthly burn dates."""
     import ee
 
     first_year, last_year = spec.params["first_year"], spec.params["last_year"]
@@ -461,11 +460,10 @@ def _burned_share(spec: VarSpec, grid: Grid):
 
     def burned_in(year):
         start = ee.Date.fromYMD(year, 1, 1)
-        # a month holds a value only where it burned, so a pixel with none all year did not burn
         return months.filterDate(start, start.advance(1, "year")).max().unmask(0).gt(0)
 
     burned = ee.ImageCollection(ee.List.sequence(first_year, last_year).map(burned_in)).mean()
-    return burned.setDefaultProjection(months.first().projection())      # a mean of images forgets its pixel grid
+    return burned.setDefaultProjection(months.first().projection())
 
 
 IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_composite, "polygon_share": _polygon_share,
@@ -473,11 +471,8 @@ IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_compos
 
 
 def load_gee_image(spec: VarSpec, grid: Grid, settings: Mapping | None = None, **kw) -> np.ndarray:
-    """Any single-band Earth Engine variable in its unit, averaged to the grid.
-
-    `settings` are per_pixel.py's above, below and curve: applied to the data's own pixels before the average.
-    """
-    image = IMAGE_STEPS[spec.derive](spec, grid).multiply(spec.scale)        # into the variable's unit
+    """Any single-band Earth Engine variable in its unit, averaged to the grid. `settings`: see per_pixel.py."""
+    image = IMAGE_STEPS[spec.derive](spec, grid).multiply(spec.scale)
     if settings:
         image = per_pixel.on_image(image, **settings)
     return load_image_band(grid, image, native_deg(spec), spec.id, **kw)

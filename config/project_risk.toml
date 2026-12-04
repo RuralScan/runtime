@@ -1,32 +1,23 @@
-# What counts as risky, one table per variable of config/variables.toml. A team that tolerates
-# less risk lowers the numbers; one that tolerates more raises them, or removes a table.
+# What counts as risky, one table per variable of config/variables.toml.
 #
-#   flag_above   a limit, in the variable's unit: a value over this fails. `flag_below` is the
-#                same for values under a limit. A rule can have both.
-#   min_share    a cell is flagged when at least this share of it fails (0 to 1).
+#   above        a pixel over this fails, in the variable's unit. `below` for under.
+#   min_share    a cell is flagged when at least this share of it fails (0 to 1). Alone, for a
+#                layer that is already a share.
 #
-# A layer that is a share already (the share of a cell inside a protected area) has nothing to
-# test, so its rule is `min_share` alone.
-#
-# The limits are applied to the data's own pixels, before they are averaged to the grid, so a narrow
-# floodplain inside a large cell still shows. Each factor is flagged on its own: there is no
-# combined score.
-#
-# Only the 0.5 m flood depth has been agreed. The other numbers are starting values.
+# Only the 0.5 m flood depth is agreed. The other numbers are starting values.
 
 [flood_hazard]
-flag_above = 0.5       # metres of water
+above = 0.5            # metres of water
 min_share = 0.1
 
 [fire_hazard]
-flag_above = 0.1       # share of years: burned in more than 1 year in 10
+above = 0.1            # share of years: burned in more than 1 year in 10
 min_share = 0.1
 
 [landslide_hazard]
-flag_above = 3         # rank: only 4 (high) is over 3
+above = 3              # rank: only 4 (high) is over 3
 min_share = 0.5
 
-# A flag for a closer look, not an exclusion: a protected-area category alone does not say
-# what is allowed there.
+# a flag for a closer look, not an exclusion
 [protected_area_status]
 min_share = 0.01       # any real overlap

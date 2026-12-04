@@ -54,10 +54,10 @@ def test_a_narrow_flood_shows_when_the_test_comes_before_the_average(tmp_path):
 
 def test_a_rule_is_checked_when_it_is_read(tmp_path):
     assert set(project_risk.read_rules()) <= set(project_risk.BY_ID)
-    for text, message in (("[flood_hazard]\nflag_abvoe = 1\nmin_share = 0.1\n", "flag_above or flag_below"),
-                          ("[flood_hazard]\nflag_above = 1\n", "min_share"),
-                          ("[flood_hazard]\nflag_above = 1\nmin_share = 5\n", "from 0 to 1"),
-                          ("[floods]\nflag_above = 1\nmin_share = 0.1\n", "not a variable")):
+    for text, message in (("[flood_hazard]\nabvoe = 1\nmin_share = 0.1\n", "above or below"),
+                          ("[flood_hazard]\nabove = 1\n", "min_share"),
+                          ("[flood_hazard]\nabove = 1\nmin_share = 5\n", "from 0 to 1"),
+                          ("[floods]\nabove = 1\nmin_share = 0.1\n", "not a variable")):
         path = tmp_path / "rules.toml"
         path.write_text(text)
         with pytest.raises(ValueError, match=message):
@@ -66,7 +66,7 @@ def test_a_rule_is_checked_when_it_is_read(tmp_path):
 
 def test_a_cell_is_flagged_when_enough_of_it_fails_and_unknown_stays_unknown():
     ctx = LoadContext(GRID, synthetic=True, verbose=False)
-    share, flagged = project_risk.flag("flood_hazard", {"flag_above": 1.0, "min_share": 0.5}, ctx)
+    share, flagged = project_risk.flag("flood_hazard", {"above": 1.0, "min_share": 0.5}, ctx)
     known = ~np.isnan(share.values)
     assert set(np.unique(share.values[known])) <= {0.0, 1.0}       # synthetic layers are made on the grid
     assert np.array_equal(flagged[known], share.values[known] >= 0.5)
@@ -78,5 +78,5 @@ def test_a_layer_that_is_a_share_already_needs_only_min_share():
     share, flagged = project_risk.flag("protected_area_status", {"min_share": 0.2}, ctx)
     known = ~np.isnan(share.values)
     assert np.array_equal(flagged[known], share.values[known] >= 0.2)
-    with pytest.raises(ValueError, match="needs flag_above or flag_below"):
+    with pytest.raises(ValueError, match="needs above or below"):
         project_risk.flag("accessibility_travel_time", {"min_share": 0.2}, ctx)      # minutes, not a share

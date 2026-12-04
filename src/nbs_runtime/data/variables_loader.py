@@ -62,7 +62,7 @@ def _file(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> V
 
 
 def _gee(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> VariableData:
-    """A single Earth Engine image, cached under its id, asset, parameters and per-pixel settings."""
+    """A single Earth Engine image, cached under its id, asset, parameters and settings."""
     parts = [spec.id, _slug(spec.path), spec.band or "", *(str(v or "latest") for v in spec.params.values())]
     if settings:
         parts.append(per_pixel.name(**settings))
@@ -140,10 +140,8 @@ def load_variable(spec: VarSpec, ctx: LoadContext, *, above: float | None = None
                   curve: Mapping | None = None) -> VariableData:
     """Load one variable. Returns the values and where they came from, or the reason it could not be loaded.
 
-    `above`, `below` and `curve` are applied to the data's own pixels before they are averaged to the grid
-    (per_pixel.py says what each cell then holds). A variable that is worked out on the grid (several layers
-    combined, a distance, a lookup) has no pixels of its own left, so they are applied to its grid cells and
-    a note says so.
+    `above`, `below` and `curve`: see per_pixel.py. A variable worked out on the grid has no pixels of its
+    own left, so they are applied to its grid cells and a note says so.
     """
     settings = {k: v for k, v in (("above", above), ("below", below), ("curve", curve)) if v is not None}
     if ctx.synthetic:
