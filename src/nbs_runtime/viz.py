@@ -269,14 +269,8 @@ def plot_group_overview(audits, grid: Grid, title: str, out_path: Path | None = 
     import matplotlib.pyplot as plt
 
     audits = list(audits)
-    n = len(audits)
-    cols = min(3, max(n, 1))
-    rows = -(-n // cols)
-    fig, axes = plt.subplots(rows, cols, figsize=(5.2 * cols, 4.4 * rows), squeeze=False)
-    for ax in axes.ravel():
-        ax.axis("off")
-    for ax, a in zip(axes.ravel(), audits, strict=False):
-        ax.axis("on")
+    fig, axes = _panels(len(audits))
+    for ax, a in zip(axes, audits, strict=False):
         s = a.spec
         ax.set_title(f"{s.label}\n({s.unit})", fontsize=10)
         if a.values is None:
@@ -301,6 +295,38 @@ def plot_group_overview(audits, grid: Grid, title: str, out_path: Path | None = 
         ax.tick_params(labelsize=8)
     prefix = "SYNTHETIC TEST: " if any(a.synthetic for a in audits) else ""
     fig.suptitle(prefix + title, fontsize=14, fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    if out_path is not None:
+        fig.savefig(out_path, dpi=140)
+    return fig
+
+
+def _panels(n: int):
+    """A figure with up to three small maps a row, and its axes in order. Unused axes are hidden."""
+    import matplotlib.pyplot as plt
+
+    cols = min(3, max(n, 1))
+    rows = -(-n // cols)
+    fig, axes = plt.subplots(rows, cols, figsize=(5.2 * cols, 4.4 * rows), squeeze=False)
+    for ax in axes.ravel()[n:]:
+        ax.axis("off")
+    return fig, axes.ravel()
+
+
+def plot_flags(flags, grid: Grid, title: str, out_path: Path | None = None, boundary=None):
+    """One yes/no map per entry of `flags` ({title: map}), with the share of known cells flagged."""
+    import matplotlib.colors as mcolors
+
+    fig, axes = _panels(len(flags))
+    cmap = mcolors.ListedColormap(["#eeeeee", "#c0392b"]).with_extremes(bad="#d9d9d9")
+    for ax, (name, flagged) in zip(axes, flags.items(), strict=False):
+        ax.imshow(np.ma.masked_invalid(flagged), cmap=cmap, vmin=0, vmax=1, extent=grid.extent, origin="upper",
+                  interpolation="nearest")
+        ax.set_title(f"{name}\n{np.nanmean(flagged):.1%} of known cells flagged", fontsize=10)
+        if boundary is not None:
+            draw_boundary(ax, boundary)
+        ax.tick_params(labelsize=8)
+    fig.suptitle(title, fontsize=14, fontweight="bold")
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     if out_path is not None:
         fig.savefig(out_path, dpi=140)

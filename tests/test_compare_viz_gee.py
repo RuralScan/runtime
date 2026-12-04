@@ -279,6 +279,9 @@ def _fake_ee(monkeypatch, years, bands=("average",)):
         def select(self, band):
             return self
 
+        def multiply(self, factor):
+            return self
+
     class Collection:
         def __init__(self, asset):
             self.window = None

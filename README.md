@@ -70,12 +70,20 @@ dataset = "Haiti rainfall 2020"              # the name shown in reports and plo
 unit = "mm/year"                             # the unit the variable ends up in
 
 [accessibility_travel_time]
-source = "gee:Oxford/MAP/accessibility_to_cities_2015_v1_0"    # an Earth Engine asset
+source = "gee:projects/malariaatlasproject/assets/accessibility/accessibility_to_cities/2015_v1_0"    # an Earth Engine asset
 band = "accessibility"
 ```
 
 If the data is stored in another unit, say so and give the conversion:
 `stored_unit = "pH x 10"` with `scale = 0.1`. The comments at the top of the file list every key.
+
+## Project risk
+
+What could stop a project or damage it: floods, landslides, cyclones, heat, drought, fire, volcanoes,
+conflict and protected areas. Each is a layer in `config/variables.toml`, and `config/project_risk.toml`
+says what counts as risky and whether a flagged cell is excluded, kept with a warning, or ignored. Each
+factor is flagged on its own; there is no combined score. `notebooks/0X_project_risk.ipynb` maps the
+flags and how much land each rule takes.
 
 ## How it connects to CIAT
 
