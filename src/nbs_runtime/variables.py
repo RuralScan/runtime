@@ -148,6 +148,12 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "plausible": (0.0, 1.0),
         "cost": "slow",
     },
+    "conflict_fragility_index": {
+        "group": "Project risk",
+        "subgroup": "Security",
+        "cmap": "Reds",
+        "plausible": (0.0, 1000.0),
+    },
     "flood_hazard": {
         "group": "Project risk",
         "subgroup": "Hazards",

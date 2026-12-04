@@ -287,6 +287,37 @@ def utm_epsg(lon: float, lat: float) -> int:
     return (32600 if lat >= 0 else 32700) + zone
 
 
+def _cell_centres_m(grid: Grid, epsg: int):
+    """The cell centres as points in a metric projection, row by row."""
+    import geopandas as gpd
+
+    lon, lat = grid.cell_centres()
+    xs, ys = np.meshgrid(lon, lat)
+    return gpd.GeoSeries(gpd.points_from_xy(xs.ravel(), ys.ravel()), crs="EPSG:4326").to_crs(epsg=epsg).values
+
+
+def events_within_km(table: str, grid: Grid, radius_km: float, first_year: int, last_year: int) -> np.ndarray:
+    """Located events a year within `radius_km` of each cell centre, from a UCDP-style table.
+
+    Events placed only to a province or coarser (`where_prec` 4 and up) are left out: they sit on the
+    province's centre, not where they happened.
+    """
+    import geopandas as gpd
+    import pandas as pd
+    from shapely.strtree import STRtree
+
+    events = pd.read_csv(table, usecols=["year", "where_prec", "latitude", "longitude"])
+    minx, miny, maxx, maxy = grid.bbox
+    pad = radius_km / 100 + 0.1                                   # degrees, more than the radius anywhere
+    events = events[events.year.between(first_year, last_year) & (events.where_prec <= 3)
+                    & events.longitude.between(minx - pad, maxx + pad) & events.latitude.between(miny - pad, maxy + pad)]
+    epsg = utm_epsg((minx + maxx) / 2, (miny + maxy) / 2)
+    points = gpd.GeoSeries(gpd.points_from_xy(events.longitude, events.latitude), crs="EPSG:4326").to_crs(epsg=epsg)
+    cells, _ = STRtree(points.values).query(_cell_centres_m(grid, epsg), predicate="dwithin", distance=radius_km * 1000)
+    counts = np.bincount(cells, minlength=grid.width * grid.height).reshape(grid.shape)
+    return counts / (last_year - first_year + 1)
+
+
 def road_distance_km(shapefile: Path | str, grid: Grid, pad_deg: float = 0.5,
                      fclasses: Sequence[str] | None = None) -> np.ndarray:
     """Distance from each cell centre to the nearest road line, in km, measured in a local metric projection.
@@ -295,7 +326,6 @@ def road_distance_km(shapefile: Path | str, grid: Grid, pad_deg: float = 0.5,
     `fclasses` keeps only some road classes (for example ["primary", "secondary"]); None keeps all.
     """
     import geopandas as gpd
-    import shapely
     from shapely.strtree import STRtree
 
     minx, miny, maxx, maxy = grid.bbox
@@ -306,9 +336,6 @@ def road_distance_km(shapefile: Path | str, grid: Grid, pad_deg: float = 0.5,
         raise ValueError(f"no road lines near this area in {shapefile}: check the file covers it")
     epsg = utm_epsg((minx + maxx) / 2, (miny + maxy) / 2)
     roads_m = roads.to_crs(epsg=epsg)
-    lon, lat = grid.cell_centres()
-    xs, ys = np.meshgrid(lon, lat)
-    pts = gpd.GeoSeries(gpd.points_from_xy(xs.ravel(), ys.ravel()), crs="EPSG:4326").to_crs(epsg=epsg)
     tree = STRtree(roads_m.geometry.values)
-    _, dist = tree.query_nearest(shapely.points(pts.x.values, pts.y.values), return_distance=True, all_matches=False)
+    _, dist = tree.query_nearest(_cell_centres_m(grid, epsg), return_distance=True, all_matches=False)
     return (np.asarray(dist, dtype=float) / 1000.0).reshape(grid.shape)

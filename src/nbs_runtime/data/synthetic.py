@@ -67,6 +67,7 @@ _SYNTH_RANGE = {
     "distance_to_road": (0.0, 25.0), "electrification_index": (0.0, 6.0), "protected_area_status": (0.0, 1.0),
     "flood_hazard": (0.0, 4.0), "fire_hazard": (0.0, 0.5), "wind_cyclone_hazard": (30.0, 50.0),
     "heat_stress_hazard": (0.0, 30.0), "coastal_flood_hazard": (0.0, 2.0),
+    "conflict_fragility_index": (0.0, 5.0),
 }
 
 

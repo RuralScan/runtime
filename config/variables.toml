@@ -191,3 +191,15 @@ derive = "days_above"
 threshold = 35
 first_year = 1991
 last_year = 2020
+
+# UCDP counts only conflicts with 25 or more deaths a year, so smaller violence is missed. The
+# file name is the release: GED 25.1 runs to the end of 2024.
+[conflict_fragility_index]
+label = "Deadly conflict events within 10 km, a year"
+source = "https://ucdp.uu.se/downloads/ged/ged251-csv.zip"
+dataset = "UCDP Georeferenced Event Dataset 25.1"
+unit = "events per year"
+derive = "events_within"
+radius_km = 10
+first_year = 2023
+last_year = 2024
