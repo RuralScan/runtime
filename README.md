@@ -70,7 +70,7 @@ dataset = "Haiti rainfall 2020"              # the name shown in reports and plo
 unit = "mm/year"                             # the unit the variable ends up in
 
 [accessibility_travel_time]
-source = "gee:Oxford/MAP/accessibility_to_cities_2015_v1_0"    # an Earth Engine asset
+source = "gee:projects/malariaatlasproject/assets/accessibility/accessibility_to_cities/2015_v1_0"    # an Earth Engine asset
 band = "accessibility"
 ```
 
