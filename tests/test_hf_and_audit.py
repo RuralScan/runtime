@@ -18,6 +18,8 @@ from nbs_runtime.data.synthetic import synthetic_variable
 from nbs_runtime.data.variables_loader import LoadContext, load_variable
 from nbs_runtime.grid import Grid
 
+HF = "hf://datasets/dagudelo30/nbs-ruralscan-data/"   # the dataset the default config reads its files from
+
 BBOX = (-73.0, 18.0, -72.0, 19.0)
 GRID = Grid.from_bbox(BBOX, 5000)
 
@@ -65,7 +67,7 @@ def test_raster_source_prefers_local_then_streams_from_the_hub(tmp_path):
     f.parent.mkdir(parents=True)
     f.write_text("x")
     assert hf.raster_source("raw/x/a.tif", ("local", "hf"), [tmp_path]) == (str(f), "local")
-    src, origin = hf.raster_source(V.HF + "raw/y/b.tif", ("local", "hf"), [tmp_path], mode="stream")
+    src, origin = hf.raster_source(HF + "raw/y/b.tif", ("local", "hf"), [tmp_path], mode="stream")
     assert origin == "hf-stream" and src == "/vsicurl/https://huggingface.co/datasets/dagudelo30/nbs-ruralscan-data/resolve/main/raw/y/b.tif"
     with pytest.raises(ValueError):
         hf.raster_source("raw/y/b.tif", mode="copy")
@@ -75,8 +77,8 @@ def test_raster_source_prefers_local_then_streams_from_the_hub(tmp_path):
 
 def test_download_path_is_used_when_asked(monkeypatch, tmp_path):
     monkeypatch.setattr(hf, "download", lambda rel, repo=hf.DEFAULT_REPO: tmp_path / "cached.tif")
-    assert hf.raster_source(V.HF + "raw/y/b.tif", ("hf",), mode="download") == (str(tmp_path / "cached.tif"), "hf-download")
-    path, origin = hf.resolve_file(V.HF + "raw/y/b.sqlite", ("hf",))
+    assert hf.raster_source(HF + "raw/y/b.tif", ("hf",), mode="download") == (str(tmp_path / "cached.tif"), "hf-download")
+    path, origin = hf.resolve_file(HF + "raw/y/b.sqlite", ("hf",))
     assert origin == "hf-download" and path == tmp_path / "cached.tif"
 
 
@@ -86,7 +88,7 @@ def test_a_missing_file_explains_where_it_looked(tmp_path, monkeypatch):
 
     monkeypatch.setattr(hf, "download", boom)
     with pytest.raises(hf.FileNotAvailable) as e:
-        hf.resolve_file(V.HF + "raw/z/q.shp", ("local", "hf"), [tmp_path], siblings=[V.HF + "raw/z/q.shx"])
+        hf.resolve_file(HF + "raw/z/q.shp", ("local", "hf"), [tmp_path], siblings=[HF + "raw/z/q.shx"])
     msg = str(e.value)
     assert "not found" in msg and "could not download raw/z/q.shp" in msg
 
@@ -255,7 +257,7 @@ def fake_ee(monkeypatch):
     monkeypatch.setattr(gee, "load_worldcover_shares", shares)
 
     def image(spec, g, **k):                  # every single-image variable goes through one loader
-        calls.append(f"viirs{spec.params['year']}" if spec.derive == "annual_composite" else spec.id)
+        calls.append(f"viirs{spec.params.get('year')}" if spec.derive == "annual_composite" else spec.id)
         return np.full(shape_of(g), 0.5)
 
     monkeypatch.setattr(gee, "load_gee_image", image)
@@ -474,7 +476,7 @@ def test_a_bil_needs_its_hdr_wherever_it_is_found(tmp_path, monkeypatch):
     assert hf.raster_source("raw/hwsd_v2/HWSD2.bil", ("local",), [root])[1] == "local"
     asked = []
     monkeypatch.setattr(hf, "download", lambda rel, repo=hf.DEFAULT_REPO: asked.append(rel) or tmp_path / "f")
-    _src, origin = hf.raster_source(V.HF + "raw/hwsd_v2/HWSD2.bil", ("hf",), mode="download")
+    _src, origin = hf.raster_source(HF + "raw/hwsd_v2/HWSD2.bil", ("hf",), mode="download")
     assert origin == "hf-download" and asked == ["raw/hwsd_v2/HWSD2.bil", "raw/hwsd_v2/HWSD2.hdr"]
 
 

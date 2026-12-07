@@ -89,6 +89,6 @@ def test_an_empty_aoi_is_reported():
 def test_fingerprint_follows_the_config():
     a = RunConfig.load(CFG)
     assert a.fingerprint() == RunConfig.load(CFG).fingerprint()
-    assert a.fingerprint() != RunConfig.load(CFG, {"run": {"weights": "equal"}}).fingerprint()
+    assert a.fingerprint() != RunConfig.load(CFG, {"run": {"weights": "recipe"}}).fingerprint()
     d = json.loads(a.to_json())
     assert d["aoi"]["bbox"] == list(HAITI) and d["eligibility"]["classes"] == [30, 40]

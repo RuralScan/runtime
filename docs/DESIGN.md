@@ -2,27 +2,33 @@
 
 ## Boundary
 
-| | Evidence skill (RuralScan/evidence) | this repository |
+| | Evidence repository (RuralScan/evidence) | this repository |
 |---|---|---|
-| Owns | Literature, the synthesis skill, the recipes (function + weight per variable) | Roles, datasets, the index, sensitivity, outputs |
-| Changes recipe values? | Yes, by regenerating them | Never |
-| Delivers | `config/recipes/<nbs>/<family>/<variable>.json` | Maps, rasters and a manifest per run |
+| Owns | Literature, registers, T4 and the curves (`t4/curves.py` and the skills) | Roles, datasets, the index, sensitivity, outputs |
+| Changes curve values? | Yes, by rebuilding them | Never |
+| Delivers | `t4/curves/<nbs>/<family>/<variable>.json` (+ `gates.json`) | Maps, rasters and a manifest per run |
 
-A recipe file:
+The runtime reads the curves at the commit pinned in `config/evidence.toml`; `scripts/pull_evidence.py` fetches
+them into `./evidence/` (ignored by git). `plan()` holds a run when the checkout is missing or at another commit.
+
+A curve file:
 
 ```json
 {
-  "practice": "agroforestry", "family": "cross_family", "variable": "slope", "unit": "degrees",
-  "weight": 0.25, "shape": "linear",
-  "x": [2.29, 2.86, ...], "score": [0.9, 0.85, ...],
-  "low": [...], "high": [...],
-  "valid_range": [null, null], "papers": ["chuma_2021", "haile_2024"], "upstream_commit": "..."
+  "practice": "agroforestry", "family": "cross_family", "variable": "slope", "unit": "percent",
+  "shape": "linear", "x": [2.5, 4.0, ...], "score": [1.0, 0.985, ...], "low": [...], "high": [...],
+  "valid_range": ["none", 35.0], "limiting": true, "weight": null, "pct_of_papers": 31, "papers": [...]
 }
 ```
 
 `recipes.py` validates every file: `x` strictly increasing, one score per node, scores in 0-1, `low <= score <= high`
-when a band is given, `weight` a number (not a list), and the file sitting in the folder its `practice` and `family`
-name. `upstream_commit` and the SHA-256 of each file are recorded in every run manifest.
+when a band is given, `weight` a number or null (not a list), `valid_range` numbers, `"none"` or null, and the file
+sitting in the folder its `practice` and `family` name. `gates.json` is not a curve and is skipped. A file named
+`<variable>__<suffix>.json` is a second curve for the same variable (`slope__degrees.json`); the one in the data's
+unit is used. The evidence commit and the SHA-256 of each file are recorded in every run manifest.
+
+The evidence's `limiting: true` means "this curve has a hard limit". It is kept as `Recipe.hard_limit` and is not
+the limiting role, which comes from `config/roles.toml`.
 
 ## The index (approach 3)
 
@@ -37,19 +43,24 @@ z_j = f_j(x_j)                         linear between the recipe's nodes
 - **Roles** come from `config/roles.toml`, following the methodology's rule: what a project cannot change
   (climate) is limiting, what it can manage (soil, terrain, vegetation) is modulating. A limiting variable's
   recipe weight is ignored and `plan()` says so.
-- **No hard limits** beyond eligibility. A limiting variable excludes only where its curve reaches 0; otherwise it
-  caps the score (good terrain cannot lift a cell above its worst climate score).
-- **Outside the evidence.** A value outside the first and last node has no evidence behind it: the cell is
-  `OUTSIDE_EVIDENCE` (not evaluated). `outside = "clamp"` repeats the end-node score instead; it is recorded and
-  labelled when used. The share of cells outside each recipe's evidence is reported in every run.
+- **A curve without a role** is left out of the run, with a warning: `config/roles.toml` decides which of the
+  evidence's curves enter the index.
+- **Weights.** `weights = "recipe"` needs a weight in every modulating curve, and `plan()` holds the run when one
+  is missing; `"equal"` gives each modulating variable the same weight.
+- **Beyond the nodes** (`outside`):
+  - `"evidence"` (default) follows the evidence repository (`t4/README.md`): a value past a number in
+    `valid_range` (a hard limit) makes the cell unsuitable whatever the other curves score (`HARD_LIMIT`, S = 0);
+    anywhere else beyond the nodes the end score is held (`"none"` and null bounds).
+  - `"unknown"`: a value beyond the first or last node has no evidence: the cell is `OUTSIDE_EVIDENCE` (not
+    evaluated), and no hard limit is applied.
+  - `"clamp"`: the end score is held everywhere, hard limits included. Labelled when used.
 - **Unknown is never zero.** No data in any input, or unknown land cover, gives `NO_DATA`. Weights are never
   renormalised per pixel.
 - **Families.** Each `<nbs>/<family>` folder is computed on its own. `aggregate_families` summarises several
   families per cell (mean with failing families counted as 0, breadth, quality), as the worked example does for
   species. The rule for one layer per practice is still to be agreed.
 
-Pixel states: `SCORED`, `NOT_ELIGIBLE`, `NO_DATA`, `OUTSIDE_EVIDENCE` (precedence in that order, from
-not eligible down). `Result` keeps L, G, M, every z and which limiting variable sets L, so any cell can be
+Pixel states, by precedence: `NOT_ELIGIBLE`, `HARD_LIMIT`, `NO_DATA`, `OUTSIDE_EVIDENCE`, `SCORED`. `Result` keeps L, G, M, every z and which limiting variable sets L, so any cell can be
 explained step by step (`workflow.explain_pixel`).
 
 **Classes.** Score 0 is its own class; positive scores are split into quintiles over the scored area (3 classes when
@@ -58,7 +69,8 @@ and maximum are always reported next to the classes.
 
 ## Sensitivity
 
-Three tests that need nothing beyond the recipes:
+Three tests that need nothing beyond the curves (pixels past a hard limit are left out of the comparisons: no
+weight can move them):
 
 1. **Equal weights**: the methodology's benchmark.
 2. **Dirichlet**: draws of the modulating weights from Dirichlet(concentration × recipe weights). Per cell: median,
@@ -72,8 +84,11 @@ Recipe bands (`low`, `high`) are read and drawn when a recipe has them; the test
 
 ## Data
 
-`variables.py` is the single catalog: id, unit, dataset, native resolution, scale and how it is derived. A recipe is
-matched to its data by the variable id, and its unit must match the catalog's (`same_unit`).
+`config/variables.toml` is the catalog: source, band, dataset, unit, stored unit and scale, and how a variable is
+derived (`variables.py` adds how it is shown). A curve is matched to its data by the variable id. The data is
+converted to the curve's unit before scoring, only through an exact conversion listed in `units.py` (slope degrees
+-> percent as tan x 100, soil carbon g/kg -> percent / 10, aridity x 10,000, annual mm); a pair with no conversion
+is a hold.
 
 - Earth Engine (`data/gee.py`): one image per variable, averaged to the grid in tiles that respect Earth Engine's
   memory limit. Slope is derived from the 30 m SRTM elevation before averaging; elevation is the mean of the 30 m
@@ -98,14 +113,15 @@ stay unknown); a block is never scored from an averaged input.
 ## Layout
 
 ```
-config/recipes/  the skill's recipes, one folder per <nbs>/<family>
+config/evidence.toml  which evidence files, at which commit (scripts/pull_evidence.py -> evidence/)
+config/variables.toml where each variable is read from, and its unit
 config/roles.toml  limiting or modulating, per variable
 config/runs/     one TOML per run
-src/nbs_runtime/ recipes.py curves.py suitability.py sensitivity.py   the index
+src/nbs_runtime/ recipes.py curves.py units.py suitability.py sensitivity.py   the index
                  eligibility.py plan.py runconfig.py workflow.py     what a run is and its steps
                  variables.py grid.py aoi.py overview.py viz.py audit.py
                  data/  variables_loader gee hf cache boundaries synthetic
-scripts/         demo_suitability.py (offline), check_gee.py (tiny-box check)
+scripts/         pull_evidence.py, demo_suitability.py (offline), check_gee.py (tiny-box check)
 notebooks/       01_suitability (the workflow), 02_variable_audit (the variables)
 tests/
 ```
@@ -113,7 +129,12 @@ tests/
 ## Open points
 
 - The rule for going from families to one layer per practice (Pete).
-- Recipes whose nodes do not cover the physical range (for example slope starting at 2.3°, leaving flat land
-  unevaluated): extend the recipes, or agree on `clamp` for given variables.
+- Weights for every modulating curve (the pinned evidence has none for slope and ndvi): until then
+  `weights = "equal"`.
+- Curves whose nodes cover little of the real range: soil organic carbon reaches 1 at 0.75 % (7.5 g/kg), so most
+  soils score 1 and the variable barely discriminates.
+- Roles for the curves left out (aridity, reference ET, bulk density, CEC, subsoil carbon and pH), and data for
+  the ones not in `config/variables.toml`.
+- The class gates in `gates.json` (land cover, drainage, texture...) are not read yet; G comes from WorldCover.
 - Whether elevation, as a temperature proxy, should be limiting.
 - Recipes and datasets for mangrove and forest restoration.

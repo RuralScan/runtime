@@ -12,12 +12,13 @@ from typing import Any
 
 import numpy as np
 
-from . import __version__
+from . import __version__, units
 from . import eligibility as elig
+from .curves import beyond_limits
 from .data.variables_loader import LoadContext, VariableData, load_variable
 from .grid import Grid
 from .recipes import Family
-from .suitability import STATUS, Classes, Result
+from .suitability import HARD_LIMIT, STATUS, Classes, Result
 from .variables import BY_ID
 
 # --------------------------------------------------------------------------- inputs
@@ -25,8 +26,8 @@ from .variables import BY_ID
 
 @dataclass
 class Inputs:
-    layers: dict[str, np.ndarray]                  # variable -> raw values on the grid
-    data: dict[str, VariableData]                  # variable -> what was loaded and from where
+    layers: dict[str, np.ndarray]                  # variable -> values on the grid, in the unit of its curve
+    data: dict[str, VariableData]                  # variable -> what was loaded and from where (dataset unit)
     eligibility: elig.Eligibility
     errors: dict[str, str] = field(default_factory=dict)
 
@@ -37,19 +38,29 @@ class Inputs:
 
 def load_inputs(family: Family, ctx: LoadContext, eligibility_mode: str = "apply",
                 classes: tuple[int, ...] = (30, 40), min_share: float = 0.5) -> Inputs:
-    """Load every variable of the family, and the land cover for G. A variable that fails is reported."""
+    """Load every variable of the family, and the land cover for G. A variable that fails is reported.
+
+    Each layer is converted from its dataset's unit (config/variables.toml) to its curve's unit (units.py);
+    `data` keeps the values as loaded, for the audit.
+    """
     layers, data, errors = {}, {}, {}
     for v in family.variables:
         spec = BY_ID.get(v)
         if spec is None:
-            errors[v] = "no catalog entry in variables.py"
+            errors[v] = "no table in config/variables.toml"
             continue
         d = load_variable(spec, ctx)
         data[v] = d
-        if d.ok:
-            layers[v] = d.values
-        else:
+        if not d.ok:
             errors[v] = d.error
+            continue
+        curve_unit = family.recipe(v).unit
+        if units.converter(spec.unit, curve_unit) is None:
+            errors[v] = f"data in {spec.unit!r}, curve in {curve_unit!r}: no conversion (units.py)"
+            continue
+        layers[v] = units.convert(d.values, spec.unit, curve_unit)
+        if not units.same(spec.unit, curve_unit):
+            d.notes.append(f"scored after converting {units.describe(spec.unit, curve_unit)}")
 
     if eligibility_mode == "skip":
         e = elig.everywhere(ctx.grid.shape)
@@ -82,9 +93,13 @@ def explain_pixel(result: Result, family: Family, layers: Mapping[str, Any], row
         r = family.recipe(v)
         x = float(np.asarray(layers[v])[row, col])
         z = float(result.z[v][row, col])
+        past = bool(beyond_limits(x, r.valid_range)) and v in result.hard
         why = ("no data" if np.isnan(x) else
+               f"past the hard limit {[b for b in r.limits if b is not None]} -> unsuitable" if past else
                f"outside the evidence ({r.x[0]:g} to {r.x[-1]:g})" if np.isnan(z) else f"z = {z:.3f}")
         lines.append(f"  {v:<24} {family.roles[v]:<10} value {x:10.4g} {r.unit:<10} -> {why}")
+    if st == HARD_LIMIT:
+        lines.append("  S = 0 (a hard limit rules the land out, whatever the other curves score)")
     if st != 0:
         return "\n".join(lines)
     lim = result.limiting

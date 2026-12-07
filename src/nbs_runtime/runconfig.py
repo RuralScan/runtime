@@ -24,10 +24,10 @@ HF_MODES = ("stream", "download")
 
 @dataclass(frozen=True)
 class RunSpec:
-    nbs: str = "agroforestry"            # folder under config/recipes
-    family: str = "cross_family"         # folder under config/recipes/<nbs>
+    nbs: str = "agroforestry"            # folder under evidence/t4/curves
+    family: str = "cross_family"         # folder under evidence/t4/curves/<nbs>
     weights: str = "recipe"              # "recipe" (renormalised among modulating) or "equal"
-    outside: str = "unknown"             # beyond a recipe's nodes: "unknown" (not evaluated) or "clamp"
+    outside: str = "evidence"            # beyond the nodes: "evidence" (valid_range rule), "unknown" or "clamp"
 
 
 @dataclass(frozen=True)

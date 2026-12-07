@@ -1,6 +1,12 @@
 
+import pytest
+
+from conftest import requires_evidence
+from nbs_runtime import units
 from nbs_runtime import variables as V
-from nbs_runtime.recipes import discover, load_recipe
+from nbs_runtime.recipes import discover, load_recipe, load_roles
+
+HF = "hf://datasets/dagudelo30/nbs-ruralscan-data/"   # the dataset the default config reads its files from
 
 
 def test_every_variable_has_one_id_one_group_and_one_subgroup():
@@ -23,7 +29,7 @@ def test_the_groups_follow_the_ones_you_asked_for():
 
 
 def test_hugging_face_paths_match_the_layout_of_the_dataset():
-    rels = {v.id: v.path.removeprefix(V.HF) for v in V.CATALOG if v.source == V.FILE}
+    rels = {v.id: v.path.removeprefix(HF) for v in V.CATALOG if v.source == V.FILE}
     assert rels == {
         "annual_precipitation": "raw/worldclim_v2_bioclim_precip/wc2.1_30s_bio_12.tif",
         "mean_annual_temperature": "raw/worldclim_v2_bioclim_temp/wc2.1_30s_bio_1.tif",
@@ -31,7 +37,7 @@ def test_hugging_face_paths_match_the_layout_of_the_dataset():
         "soil_drainage": "raw/hwsd_v2/HWSD2.bil",
         "distance_to_road": "raw/osm_road_network/gis_osm_roads_free_1.shp",
     }
-    assert V.BY_ID["soil_drainage"].params["sqlite"] == V.HF + "raw/hwsd_v2/HWSD2.sqlite"
+    assert V.BY_ID["soil_drainage"].params["sqlite"] == HF + "raw/hwsd_v2/HWSD2.sqlite"
 
 
 def test_scale_factors_and_labels():
@@ -56,9 +62,57 @@ def test_terrain_and_vegetation_variables_of_the_recipes():
     assert ndvi.scale == 0.0001 and ndvi.derive == "annual_median" and ndvi.params["year"]
 
 
-def test_every_recipe_variable_has_a_catalog_entry_with_the_same_unit():
+@requires_evidence
+def test_every_curve_with_a_role_has_data_in_a_unit_that_converts_to_it():
+    roles = load_roles("agroforestry")
     for files in discover().values():
         for path in files:
             r = load_recipe(path)
-            assert r.variable in V.BY_ID, f"{path}: no catalog entry"
-            assert V.same_unit(r.unit, V.BY_ID[r.variable].unit), f"{path}: unit {r.unit!r}"
+            if r.variable not in roles:
+                continue                              # left out of the run, with a warning
+            assert r.variable in V.BY_ID, f"{path}: no table in config/variables.toml"
+            data_unit = V.BY_ID[r.variable].unit
+            if path.stem.endswith("__degrees") or units.converter(data_unit, r.unit):
+                continue
+            pytest.fail(f"{path}: curve in {r.unit!r}, data in {data_unit!r}, no conversion")
+
+
+def test_a_variable_needs_only_a_source_line_in_the_config(tmp_path):
+    cfg = tmp_path / "variables.toml"
+    cfg.write_text('[tenure_security]\nsource = "/data/tenure.tif"\n')
+    (spec,) = V.read_catalog(cfg)
+    assert (spec.id, spec.source, spec.path, spec.scale, spec.derive) == ("tenure_security", V.FILE, "/data/tenure.tif", 1.0, None)
+    assert spec.label == "Tenure security"
+
+
+def test_band_is_separate_and_extra_keys_go_to_the_derive_step(tmp_path):
+    cfg = tmp_path / "variables.toml"
+    cfg.write_text('[x]\nsource = "gee:A/B"\nband = "b1"\nderive = "annual_composite"\nyear = 2020\n')
+    (spec,) = V.read_catalog(cfg)
+    assert (spec.source, spec.path, spec.band, spec.params) == (V.GEE, "A/B", "b1", {"year": 2020})
+    assert spec.dataset == "gee:A/B"                              # no name given: the source itself
+
+
+@pytest.mark.parametrize("line", ['stored_unit = "pH x 10"', "scale = 0.1"])
+def test_stored_unit_and_scale_must_come_together(tmp_path, line):
+    cfg = tmp_path / "variables.toml"
+    cfg.write_text(f'[x]\nsource = "a.tif"\n{line}\n')
+    with pytest.raises(ValueError, match="go together"):
+        V.read_catalog(cfg)
+
+
+def test_the_label_dataset_name_and_unit_come_from_the_config():
+    slope = V.BY_ID["slope"]
+    assert (slope.label, slope.dataset, slope.unit) == ("Slope", "SRTM", "degrees")
+    assert all(v.unit and v.label for v in V.CATALOG)
+    assert all(not {"label", "dataset", "unit"} & set(shown) for shown in V.DISPLAY.values())
+
+
+def test_a_misspelt_derive_step_is_reported_not_ignored(tmp_path):
+    from nbs_runtime.data.variables_loader import LoadContext, load_variable
+    from nbs_runtime.grid import Grid
+    cfg = tmp_path / "variables.toml"
+    cfg.write_text('[x]\nsource = "a.tif"\nderive = "slop"\n')
+    (spec,) = V.read_catalog(cfg)
+    data = load_variable(spec, LoadContext(grid=Grid.from_bbox((-73.0, 18.0, -72.0, 19.0), 5000)))
+    assert not data.ok and "unknown derive step 'slop'" in data.error and "slope" in data.error

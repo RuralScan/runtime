@@ -1,11 +1,15 @@
-# One file = one run. The recipes it uses are in config/recipes/<nbs>/<family>/ and the roles in
-# config/roles.toml. The notebook's parameters cell can override any value here.
+# One file = one run. The curves it uses are in evidence/t4/curves/<nbs>/<family>/ (fetched from
+# RuralScan/evidence at the commit in config/evidence.toml by scripts/pull_evidence.py), the roles in
+# config/roles.toml and the data sources in config/variables.toml. The notebook's parameters cell can
+# override any value here.
 
 [run]
 nbs = "agroforestry"
 family = "cross_family"
-weights = "recipe"          # recipe: recipe weights renormalised among the modulating variables | equal
-outside = "unknown"         # beyond a recipe's nodes: unknown (not evaluated) | clamp
+weights = "equal"           # equal | recipe: the curves' weights renormalised among the modulating variables.
+                            # The pinned curves have no weight for slope and ndvi, so "recipe" is a hold for now.
+outside = "evidence"        # beyond the nodes: evidence (valid_range: past a hard limit S = 0, else the end
+                            # score is held, as t4/README.md says) | unknown (not evaluated) | clamp
 
 [aoi]
 kind = "bbox"               # bbox | geojson | admin

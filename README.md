@@ -1,33 +1,38 @@
 # nbs-ruralscan-runtime
 
-Runtime for **NbS Rural Scan**. It takes the recipes produced by the evidence skill (one file per variable:
-a suitability function and a weight) and turns them into suitability maps, with the uncertainty that comes
-with them. The methodology is approach 3 of the RuralScan MCDA methodology:
+Runtime for **NbS Rural Scan**. It takes the suitability curves of the evidence repository (one file per
+variable: a function, its valid range and, when given, a weight; see `config/evidence.toml`) and turns them into
+suitability maps, with the uncertainty that comes with them. The methodology is approach 3 of the RuralScan MCDA methodology:
 
 **S = L · G · M**
 
 - **L**: the lowest score among the *limiting* variables (no weights): the most limiting factor rules.
 - **G**: 1 where the land cover is one where the NbS can be implemented, 0 where not.
-- **M**: the weighted sum of the *modulating* scores, recipe weights renormalised among them.
+- **M**: the weighted sum of the *modulating* scores: the curves' weights renormalised among them
+  (`weights = "recipe"`), or equal weights (`"equal"`, the default while the curves lack weights).
 
-A value outside the nodes of its recipe has no evidence behind it: the cell is *not evaluated*, never 0.
+Beyond the nodes of a curve (`outside = "evidence"`, the evidence repository's rule): past a hard limit in
+`valid_range` the cell is unsuitable (S = 0); elsewhere the end score is held. `outside = "unknown"` leaves those
+cells *not evaluated* instead. Missing data is never 0.
 
 ## Inputs
 
 | What | Where | Who writes it |
 |---|---|---|
-| Recipes: function (`x`, `score`, linear) and `weight` per variable | `config/recipes/<nbs>/<family>/<variable>.json` | the evidence skill |
+| Curves: function (`x`, `score`, linear), `valid_range` and `weight` per variable | `evidence/t4/curves/<nbs>/<family>/<variable>.json`, fetched from [RuralScan/evidence](https://github.com/RuralScan/evidence) at the commit in `config/evidence.toml` | the evidence repository (`t4/curves.py` and the skills) |
 | Role of each variable: `limiting` or `modulating` | `config/roles.toml` (default, with per-NbS overrides) | runtime |
-| Datasets: where each variable is read from, unit, scale | `src/nbs_runtime/variables.py` | runtime |
+| Datasets: where each variable is read from, unit, scale | `config/variables.toml` | runtime |
 | A run: area, grid, eligible land cover, sensitivity | `config/runs/*.toml` (and the notebook's parameters cell) | user |
 
-The runtime never changes a recipe. A recipe that does not validate, a variable with no role or no dataset,
-or a unit that differs between the recipe and the dataset blocks the run (`plan()` lists it).
+The runtime never changes a curve. A curve that does not validate, a modulating variable with no weight (with
+`weights = "recipe"`) or a unit the runtime cannot convert blocks the run (`plan()` lists it). A curve whose variable
+has no role in `config/roles.toml` or no table in `config/variables.toml` is left out with a warning.
 
 ## Quickstart
 
 ```bash
 uv sync                                                   # runtime and dev tools
+uv run python scripts/pull_evidence.py                    # the curves, into ./evidence (again after changing config/evidence.toml)
 uv run pytest                                             # tests
 uv run ruff check .                                       # lint
 uv run python scripts/demo_suitability.py --png demo.png  # the whole index on synthetic layers, no Earth Engine
@@ -35,12 +40,12 @@ uv run python scripts/demo_suitability.py --png demo.png  # the whole index on s
 
 Notebooks: select `.venv` as the kernel (VS Code), or `uv run --with jupyter jupyter lab`.
 
-- `notebooks/01_suitability.ipynb` runs the whole workflow, one step per section: recipes and their curves,
+- `notebooks/01_suitability.ipynb` runs the whole workflow, one step per section: the evidence curves,
   plan, grid, inputs, scores, L, G, M and S, one pixel explained step by step, classes, sensitivity
   (equal weights, Dirichlet weights, leave one variable out) and the outputs (GeoTIFFs, arrays and a manifest
   in `runs/<nbs>-<family>-<fingerprint>-<source>/`). Set `DATA_SOURCE = "synthetic"` to try it offline.
 - `notebooks/02_variable_audit.ipynb` looks at every catalog variable of an area one by one (map, histogram,
-  range, share with no data, a CHECK line when something looks wrong) and says where each is used in the recipes.
+  range, share with no data, a CHECK line when something looks wrong) and says where each is used in the curves.
 
 Earth Engine: `uv sync --extra gee --extra viz --extra geo` and authenticate once (the project id is read from
 `EE_PROJECT` in `.env`). Every extracted layer is saved in `cache/layers/`, so Earth Engine is called once per
@@ -50,57 +55,65 @@ grid. `scripts/check_gee.py` loads every variable of a family on a tiny box firs
 from nbs_runtime.recipes import load_family
 from nbs_runtime.suitability import compute, classify
 
-fam = load_family("agroforestry", "cross_family")
-result = compute(fam, layers, eligible)       # layers: {variable: array}, eligible: G (1/0/NaN)
+fam = load_family("agroforestry", "cross_family")   # from ./evidence (scripts/pull_evidence.py)
+result = compute(fam, layers, eligible, weights="equal", outside="evidence")   # layers in each curve's unit
 classes = classify(result.S)
 ```
 
 ## Adding an NbS or a family
 
-1. The skill writes `config/recipes/<nbs>/<family>/<variable>.json`.
+1. The curves are in the evidence repository under `t4/curves/<nbs>/<family>/`. Add that path to
+   `config/evidence.toml` (or move its commit) and run `scripts/pull_evidence.py`.
 2. Give every new variable a role in `config/roles.toml` (or an override under `[<nbs>]`).
-3. Give every new variable a catalog entry in `variables.py` (dataset, unit, scale).
+3. Give every new variable a table in `config/variables.toml` (source, unit, scale).
 4. `uv run pytest tests/test_recipes.py tests/test_variables.py` checks all three.
 5. Run the notebook with `NBS` and `FAMILY` set.
 
 ## Rules
 
-- Unknown is never zero: no data, or a value outside the evidence, leaves a cell not evaluated.
+- Unknown is never zero: no data leaves a cell not evaluated. Only a hard limit of the evidence gives S = 0.
 - Limiting variables carry no weight; modulating weights are never renormalised per pixel.
 - Operational factors (roads, market, tenure) and opportunity variables stay outside the suitability score.
-- Every run records the recipe hashes, the roles, the weights used and the configuration (`manifest.json`).
+- Every run records the evidence commit, the curve hashes, the roles, the weights used and the configuration (`manifest.json`).
+
+## Files from the evidence repository
+
+`config/evidence.toml` lists what the runtime reads from
+[RuralScan/evidence](https://github.com/RuralScan/evidence) and at which commit. Fetch them once
+after cloning, and again after changing that file:
+
+```bash
+uv run python scripts/pull_evidence.py     # into ./evidence, which git ignores
+```
+
+The files keep the paths they have in the evidence repository, for example
+`evidence/t4/curves/agroforestry/cross_family/slope.json`.
+
+To read something new, add its path to the list and run the script. To update, change the commit.
+
+## Using your own data
+
+`config/variables.toml` says where each variable is read from. To use other data, change the
+variable's table. Nothing else needs editing.
+
+```toml
+[annual_precipitation]
+label = "Annual precipitation"               # the title shown for the variable
+source = "/data/haiti/rainfall_2020.tif"    # a local file, or hf://, s3://, https://
+dataset = "Haiti rainfall 2020"              # the name shown in reports and plots
+unit = "mm/year"                             # the unit the variable ends up in
+
+[accessibility_travel_time]
+source = "gee:Oxford/MAP/accessibility_to_cities_2015_v1_0"    # an Earth Engine asset
+band = "accessibility"
+```
+
+If the data is stored in another unit, say so and give the conversion:
+`stored_unit = "pH x 10"` with `scale = 0.1`. The comments at the top of the file list every key.
 
 Contact: Diego Agudelo, d.agudelo@cgiar.org
 
-## Other readers (under review)
-
-The two readers below come from earlier pull requests and are not used by the suitability workflow.
-
-### Read a six-practice recipe release
-
-Install the runtime with `pip install .`. With an authorised copy of the release store on disk, run the inspection command.
-
-```bash
-python -m nbs_runtime.recipe_release --store /path/to/recipe-releases
-```
-
-The command verifies the files against the bundled [recipe pin](src/nbs_runtime/recipe_pin.json) and prints the source revision, each practice's table counts and its spatial execution status. The store must contain `generations/<release_id>/manifest.json` and the matching `files/` tree. A copy of that generation alone is sufficient. The directory can be read-only.
-
-```python
-from pathlib import Path
-from nbs_runtime.recipe_release import load_recipe_release
-
-release = load_recipe_release(Path("/path/to/recipe-releases"))
-wetland_effects = release.table("wetland_management", "T6")
-water_review = release.report("water_harvesting_conservation", "T4_readiness.json")
-print(release.release_id, len(wetland_effects), water_review["implementation_readiness"])
-```
-
-Each practice supplies its T0 definition and authored settings, T3, T4, T6 and T6E tables, and synthesis and readiness reports. An empty table is a valid result. A held T4 mapping documents a reviewed decision and has no selectable scoring function. Consult the readiness report before interpreting its rows. The spatial first-pass notebook uses the separate developer package described below.
-
-To inspect a different version, pass `--pin /path/to/trusted-pin.json` or the Python keyword `pin=Path(...)`. Obtain that pin independently of the supplied release files. It specifies the release ID, source revision and complete practice list. Keep the pin alongside the analysis that used it.
-
-### Accepted AI scientific effects
+## Accepted AI scientific effects
 
 New T3/T6 scientific judgments are authored by AI and accepted in the
 [RuralScan/evidence synthesis workflow](https://github.com/RuralScan/evidence/blob/main/workflows/synthesis/README.md).
@@ -120,7 +133,6 @@ The reader checks package inventory, file hashes and exact accepted-row provenan
 It returns the selected record unchanged. Missing, withdrawn, held or stale records
 cannot become runtime values, and there is no nearest-context or historical fallback.
 Packages may contain only some cells: consumers must explicitly report missing accepted
-outputs. Withdrawal provenance remains readable. Existing pinned recipe-store APIs
-remain historical consumers; they do not confer AI scientific acceptance on old rows.
+outputs. Withdrawal provenance remains readable.
 This reader supplies accepted scientific values to consumers; it does not add a new
 geospatial calculation or perform fresh scientific synthesis.

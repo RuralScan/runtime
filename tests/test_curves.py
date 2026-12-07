@@ -32,3 +32,21 @@ def test_missing_input_is_unknown_not_zero():
 def test_works_on_2d_rasters():
     out = evaluate_nodes(X, S, np.array([[600, 700], [1000, 5000]]))
     assert out.shape == (2, 2) and np.isnan(out[1, 1])
+
+
+# ---- the evidence rule: hard limits rule out, the end score is held elsewhere ----
+
+def test_evidence_mode_holds_the_end_score_and_zeroes_past_a_hard_limit():
+    import math
+
+    from nbs_runtime.curves import beyond_limits, evaluate_nodes
+
+    x, s = [2.5, 10.0, 35.0], [1.0, 0.6, 0.2]
+    v = np.array([0.0, 5.0, 36.0, 50.0, np.nan])
+    out = evaluate_nodes(x, s, v, "evidence", (-math.inf, 40.0))        # "none" below, hard limit 40 above
+    assert out[0] == 1.0                       # below the first node, no limit: end score held
+    assert out[2] == 0.2                       # past the last node but inside the limit: held
+    assert out[3] == 0.0                       # past the hard limit: unsuitable
+    assert np.isnan(out[4])                    # no data stays unknown
+    assert list(beyond_limits(v, (None, 40.0))) == [False, False, False, True, False]
+    assert np.isnan(evaluate_nodes(x, s, v, "unknown", (None, 40.0))[2])        # the old rule is still there

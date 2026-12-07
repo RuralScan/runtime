@@ -89,7 +89,7 @@ def summary_rows(audits: Mapping[str, Audit], roles: Mapping[str, str] | None = 
         rows.append({
             "group": spec.group, "subgroup": spec.subgroup, "variable": spec.id, "unit": spec.unit,
             "dataset": spec.dataset, "origin": a.origin or "not loaded",
-            "native_m": spec.native_m, "min": a.vmin, "max": a.vmax, "mean": a.vmean,
+            "min": a.vmin, "max": a.vmax, "mean": a.vmean,
             "unknown_pct": 100 * a.unknown_share if a.n_cells else float("nan"),
             "role_in_recipes": (roles.get(spec.id, "not in any recipe") if roles is not None else ""),
             "flags": "; ".join(a.flags),
@@ -103,8 +103,7 @@ def describe(a: Audit) -> str:
     lines = [f"--- {s.id}: {s.label} ---",
              f"  group:             {s.group} > {s.subgroup}",
              f"  dataset:           {s.dataset}",
-             f"  origin:            {a.origin or 'not loaded'}" + ("  (SYNTHETIC)" if a.synthetic else ""),
-             f"  native resolution: {s.native_m} m"]
+             f"  origin:            {a.origin or 'not loaded'}" + ("  (SYNTHETIC)" if a.synthetic else "")]
     if a.values is None:
         lines.append(f"  NOT LOADED: {a.error}")
         return "\n".join(lines)

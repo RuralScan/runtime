@@ -1,7 +1,9 @@
 import json
+import math
 
 import pytest
 
+from conftest import requires_evidence
 from nbs_runtime.recipes import (
     RecipeError,
     discover,
@@ -12,22 +14,38 @@ from nbs_runtime.recipes import (
 )
 from recipe_helpers import toy_family, write_recipe, write_roles
 
-# ------------------------------------------------------------------ the recipes in the repo
+# ------------------------------------------------------------------ the curves of the evidence repository
 
-def test_repo_recipes_are_valid():
+
+@requires_evidence
+def test_evidence_curves_are_readable():
     assert validate_all() == []
 
 
-def test_agroforestry_cross_family_roles_and_weights():
+@requires_evidence
+def test_agroforestry_cross_family_from_the_evidence():
     fam = load_family("agroforestry", "cross_family")
-    assert set(fam.variables) == {"annual_precipitation", "elevation", "slope", "ndvi"}
+    assert set(fam.variables) == {"annual_precipitation", "elevation", "slope", "ndvi", "soil_ph",
+                                  "soil_organic_carbon"}
     assert {r.variable for r in fam.limiting} == {"annual_precipitation", "elevation"}
-    w = fam.modulating_weights()
-    assert set(w) == {"slope", "ndvi"}
-    assert sum(w.values()) == pytest.approx(1.0)
-    assert w["slope"] == pytest.approx(0.25 / 0.40)
+    assert "aridity_index" in fam.skipped and "no role" in fam.skipped["aridity_index"]
+    assert fam.recipe("slope").unit == "percent" and fam.recipe("slope").limits == (None, 35.0)
+    w = fam.modulating_weights("equal")
+    assert set(w) == {"slope", "ndvi", "soil_ph", "soil_organic_carbon"} and sum(w.values()) == pytest.approx(1)
+    if fam.unweighted:                                   # the pinned evidence gives no weight for slope and ndvi
+        with pytest.raises(RecipeError, match="without weight"):
+            fam.modulating_weights("recipe")
     m = fam.manifest()
-    assert len(m["recipes"]["slope"]["sha256"]) == 64
+    assert len(m["curves"]["slope"]["sha256"]) == 64 and m["evidence"]["pinned_commit"]
+
+
+@requires_evidence
+def test_a_variable_with_two_curves_takes_the_one_in_the_data_unit():
+    fam = load_family("agroforestry", "planted_silvoarable", data_units={"slope": "degrees"})
+    assert fam.recipe("slope").unit == "degrees" and fam.recipe("slope").path.name == "slope__degrees.json"
+    assert any("slope__degrees.json" in n for n in fam.notes)
+    fam = load_family("agroforestry", "planted_silvoarable")
+    assert fam.recipe("slope").path.name == "slope.json"
 
 
 # ------------------------------------------------------------------ one recipe
@@ -89,18 +107,55 @@ def test_unknown_role_is_rejected(tmp_path):
         load_roles("x", path)
 
 
-def test_variable_without_role(tmp_path):
+def test_a_variable_without_role_is_left_out(tmp_path):
     root, roles = toy_family(tmp_path)
     write_recipe(root, "toy", "fam", "extra", [0, 1], [0, 1], weight=0.1)
-    with pytest.raises(RecipeError, match="no role"):
-        load_family("toy", "fam", root, roles)
+    fam = load_family("toy", "fam", root, roles)
+    assert "extra" not in fam.variables and "no role" in fam.skipped["extra"]
 
 
-def test_modulating_without_weight(tmp_path):
+def test_no_curve_with_a_role_is_an_error(tmp_path):
+    root = tmp_path / "recipes"
+    write_recipe(root, "toy", "fam", "extra", [0, 1], [0, 1])
+    with pytest.raises(RecipeError, match="no curve has a role"):
+        load_family("toy", "fam", root, write_roles(tmp_path / "roles.toml", {"rain": "limiting"}))
+
+
+def test_modulating_without_weight_blocks_only_recipe_weights(tmp_path):
     root, roles = toy_family(tmp_path)
     write_recipe(root, "toy", "fam", "ndvi", [0.0, 1.0], [0.0, 1.0])          # no weight
+    fam = load_family("toy", "fam", root, roles)
+    assert fam.unweighted == ("ndvi",)
     with pytest.raises(RecipeError, match="without weight"):
-        load_family("toy", "fam", root, roles)
+        fam.modulating_weights("recipe")
+    assert fam.modulating_weights("equal") == pytest.approx({"slope": 0.5, "ndvi": 0.5})
+    assert fam.manifest()["modulating_weights"] is None
+
+
+# ------------------------------------------------------------------ the evidence file format
+
+def test_gates_json_is_not_a_curve(tmp_path):
+    root, roles = toy_family(tmp_path)
+    (root / "toy" / "fam" / "gates.json").write_text('{"gates": []}', encoding="utf-8")
+    assert "gates.json" not in [p.name for p in discover(root)[("toy", "fam")]]
+    load_family("toy", "fam", root, roles)
+
+
+def test_valid_range_none_null_and_numbers(tmp_path):
+    p = write_recipe(tmp_path, "nbs", "fam", "v", [1, 2], [0.1, 0.2], valid_range=["none", 35.0], limiting=True)
+    r = load_recipe(p)
+    assert r.valid_range == (-math.inf, 35.0) and r.limits == (None, 35.0) and r.hard_limit is True
+    p = write_recipe(tmp_path, "nbs", "fam", "v", [1, 2], [0.1, 0.2], valid_range=[100, None])
+    assert load_recipe(p).valid_range == (100.0, None)
+    p = write_recipe(tmp_path, "nbs", "fam", "v", [1, 2], [0.1, 0.2], valid_range=["no", None])
+    with pytest.raises(RecipeError, match="valid_range"):
+        load_recipe(p)
+
+
+def test_a_suffix_after_two_underscores_names_a_second_curve(tmp_path):
+    p = write_recipe(tmp_path, "nbs", "fam", "slope", [1, 2], [0.1, 0.2], unit="degrees")
+    p.rename(p.with_name("slope__degrees.json"))
+    assert load_recipe(p.with_name("slope__degrees.json")).variable == "slope"
 
 
 def test_limiting_needs_no_weight(tmp_path):

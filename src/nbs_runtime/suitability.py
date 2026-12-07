@@ -5,16 +5,20 @@
     L  minimum of the scores of the limiting variables (no weights). The most limiting factor rules,
        so good terrain can never compensate for a climate where the practice does not work.
     G  eligibility (land cover allowed for the NbS): 1 or 0, NaN where land cover is unknown.
-       No other hard limits.
     M  weighted sum of the scores of the modulating variables, with the recipe weights renormalised
        among them so that they sum to 1. Weights are never renormalised per pixel.
 
 A family with no limiting variable has L = 1; one with no modulating variable has M = 1.
 
+With outside="evidence" (curves.py) a value past a hard limit of its curve (a number in `valid_range`) makes
+the pixel unsuitable whatever the other curves score, as the evidence repository specifies: S = 0, state
+HARD_LIMIT. With "unknown" or "clamp" no hard limit is applied.
+
 Pixel states (precedence from top to bottom):
     NOT_ELIGIBLE      the land cover is not eligible for this NbS
+    HARD_LIMIT        a value is past a hard limit of its curve (outside="evidence" only); S = 0
     NO_DATA           a required input (or the land cover) has no data
-    OUTSIDE_EVIDENCE  a value lies outside the nodes of its recipe: there is no evidence for it
+    OUTSIDE_EVIDENCE  a value lies outside the nodes of its curve (outside="unknown" only)
     SCORED            everything known; S can still be 0 if a curve reaches 0
 """
 from __future__ import annotations
@@ -25,21 +29,22 @@ from typing import Any
 
 import numpy as np
 
-from .curves import evaluate
+from .curves import beyond_limits, evaluate
 from .recipes import Family
 
-SCORED, NOT_ELIGIBLE, NO_DATA, OUTSIDE_EVIDENCE = 0, 1, 2, 3
+SCORED, NOT_ELIGIBLE, NO_DATA, OUTSIDE_EVIDENCE, HARD_LIMIT = 0, 1, 2, 3, 4
 STATUS = {
     SCORED: "scored",
     NOT_ELIGIBLE: "not eligible (land cover)",
     NO_DATA: "not evaluated: an input has no data",
-    OUTSIDE_EVIDENCE: "not evaluated: a value is outside the evidence of its recipe",
+    OUTSIDE_EVIDENCE: "not evaluated: a value is outside the evidence of its curve",
+    HARD_LIMIT: "unsuitable: a value is past a hard limit of its curve",
 }
 
 
 @dataclass
 class Result:
-    S: np.ndarray                         # suitability, NaN unless scored
+    S: np.ndarray                         # suitability: NaN unless scored, 0 past a hard limit
     L: np.ndarray                         # limiting score (NaN where unknown)
     M: np.ndarray                         # modulating score (NaN where unknown)
     G: np.ndarray                         # eligibility, 1 or 0
@@ -53,6 +58,7 @@ class Result:
     outside: str
     dropped: tuple[str, ...] = ()
     notes: list[str] = field(default_factory=list)
+    hard: dict[str, np.ndarray] = field(default_factory=dict)   # variable -> past its hard limit (evidence)
 
     @property
     def scored(self) -> np.ndarray:
@@ -70,6 +76,11 @@ class Result:
             has = elig & ~np.isnan(x)
             out[v] = float((np.isnan(zv) & has).sum() / max(int(has.sum()), 1))
         return out
+
+    def hard_limit_counts(self) -> dict[str, int]:
+        """How many eligible pixels each variable puts past a hard limit (several can at once)."""
+        elig = self.G != 0
+        return {v: int((h & elig).sum()) for v, h in self.hard.items()}
 
     def driver_counts(self) -> dict[str, int]:
         """How many scored pixels each limiting variable rules."""
@@ -116,6 +127,8 @@ def compute(
         raise ValueError("eligible mask is not on the same grid as the layers")
 
     z = {v: evaluate(family.recipe(v), arrays[v], outside) for v in used}
+    hard = ({v: beyond_limits(arrays[v], family.recipe(v).valid_range) for v in used}
+            if outside == "evidence" else {})
     lim = [r.variable for r in family.by_role("limiting", drop)]
     mod = [r.variable for r in family.by_role("modulating", drop)]
 
@@ -148,18 +161,23 @@ def compute(
     status = np.full(shape, SCORED, dtype=np.uint8)
     status[unknown] = OUTSIDE_EVIDENCE
     status[nodata] = NO_DATA
+    if hard:
+        status[np.any(list(hard.values()), axis=0)] = HARD_LIMIT
     status[G == 0] = NOT_ELIGIBLE
     S = np.where(status == SCORED, S, np.nan)
+    S[status == HARD_LIMIT] = 0.0
 
     notes = []
     if outside == "clamp":
-        notes.append("outside='clamp': values beyond the evidence take the end-node score")
+        notes.append("outside='clamp': values beyond the evidence take the end-node score, hard limits ignored")
+    elif outside == "evidence":
+        notes.append("outside='evidence': past a hard limit S = 0; elsewhere beyond the nodes the end score is held")
     if mode != "recipe":
         notes.append(f"weights: {mode}")
     if drop:
         notes.append(f"dropped: {', '.join(drop)}")
     return Result(S, L, M, G, z, status, driver.astype(np.int16), tuple(lim), tuple(mod), w, mode,
-                  outside, tuple(drop), notes)
+                  outside, tuple(drop), notes, hard)
 
 
 # --------------------------------------------------------------------------- across families

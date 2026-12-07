@@ -6,8 +6,10 @@
 #               variables of the family so that they sum to 1.
 #               Conditions a project can manage (soil, terrain, vegetation).
 #
-# [default] applies to every NbS. A table named after an NbS (the folder name under config/recipes)
-# overrides single variables for that NbS only. Every variable that has a recipe must have a role.
+# [default] applies to every NbS. A table named after an NbS (the folder name under evidence/t4/curves)
+# overrides single variables for that NbS only. A curve whose variable has no role here is left out of
+# the run, with a warning: this table decides which of the evidence's curves enter the index.
+# Not the same as the evidence's `limiting: true`, which only says that a curve has a hard limit.
 
 [default]
 annual_precipitation = "limiting"

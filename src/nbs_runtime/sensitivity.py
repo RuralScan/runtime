@@ -67,12 +67,15 @@ def equal_weights(family: Family, layers: Mapping[str, Any], eligible: Any = Non
                   base: Result | None = None, outside: str = "unknown") -> dict[str, Any]:
     base = base or compute(family, layers, eligible, outside=outside)
     eq = compute(family, layers, eligible, weights="equal", outside=outside)
+    both = base.scored & eq.scored          # weights cannot move a pixel past a hard limit, so those are left out
     return {
         "result": eq,
         "weights": eq.weights,
-        "spearman": spearman(base.S, eq.S),
+        "spearman": spearman(np.where(both, base.S, np.nan), np.where(both, eq.S, np.nan)),
         "top_retained": retained(top_mask(base.S), top_mask(eq.S)),
-        "mean_abs_change": float(np.nanmean(np.abs(eq.S - base.S))),
+        "mean_abs_change": float(np.nanmean(np.abs(np.where(both, eq.S - base.S, np.nan))))
+                           if both.any() else float("nan"),
+        "same_as_base": base.weight_mode == "equal",     # then this test compares the map with itself
     }
 
 
@@ -156,11 +159,13 @@ def leave_one_out(family: Family, layers: Mapping[str, Any], eligible: Any = Non
     """Recompute without each variable. Compared on the pixels scored in both maps."""
     base = base or compute(family, layers, eligible, outside=outside)
     btop = top_mask(base.S)
+    # the same weights as the base map, renormalised without the dropped variable
+    kw = ({"custom_weights": base.weights} if base.weight_mode == "custom" else {"weights": base.weight_mode})
     out = {}
     for v in family.variables:
         if len(family.variables) == 1:
             break
-        r = compute(family, layers, eligible, outside=outside, drop=(v,))
+        r = compute(family, layers, eligible, outside=outside, drop=(v,), **kw)
         both = base.scored & r.scored
         out[v] = {
             "role": family.roles[v],

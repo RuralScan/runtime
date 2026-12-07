@@ -1,0 +1,143 @@
+# Where each variable is read from. One table per variable, named as in the evidence variable
+# list (VONT). To use other data, change `source`, `band` and `dataset`. Nothing here says what a
+# variable means: that is VONT's job.
+#
+#   label        the title shown for the variable. Defaults to its name with spaces.
+#   source       "gee:<asset id>" for Earth Engine. Anything else is a file: hf://, s3://, https://
+#                or a local path.
+#   band         the band to read, when the source has more than one.
+#   dataset      the name shown for this data in reports and plots. Defaults to `source`.
+#   unit         the unit the variable ends up in. Shown in reports and plots.
+#   stored_unit  the unit the data is stored in, when it is not `unit`. It always comes with
+#   scale        `scale`: stored value x scale = value in `unit`.
+#   resample     "average" (default) or "mode" for class ids, when a file is read onto the grid.
+#   derive       a named calculation, when the variable is computed from the source and not read
+#                as it is. Any other key is an input of that calculation.
+
+# ---- Climate ----
+# WorldClim 2.1, 1970-2000 average. CIAT's default binding for these two points to CHELSA.
+[annual_precipitation]
+label = "Annual precipitation"
+source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/worldclim_v2_bioclim_precip/wc2.1_30s_bio_12.tif"
+dataset = "WorldClim 2.1, BIO12"
+unit = "mm/year"
+
+[mean_annual_temperature]
+label = "Mean annual temperature"
+source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/worldclim_v2_bioclim_temp/wc2.1_30s_bio_1.tif"
+dataset = "WorldClim 2.1, BIO1"
+unit = "degC"
+
+[aridity_index]
+label = "Aridity index"
+source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/global_aridity_index_v3/ai_v31_yr.tif"
+dataset = "Global Aridity Index v3.1"
+unit = "dimensionless"
+stored_unit = "index x 10000"
+scale = 0.0001
+
+# ---- Soil ----
+[soil_ph]
+label = "Soil pH, 0-30 cm"
+source = "gee:projects/soilgrids-isric/phh2o_mean"
+dataset = "SoilGrids 2.0"
+unit = "pH units"
+stored_unit = "pH x 10"
+scale = 0.1
+derive = "soilgrids_0_30"      # three depths, weighted by layer thickness
+variable = "phh2o"
+
+[soil_organic_carbon]
+label = "Soil organic carbon, 0-30 cm"
+source = "gee:projects/soilgrids-isric/soc_mean"
+dataset = "SoilGrids 2.0"
+unit = "g/kg"
+stored_unit = "dg/kg"
+scale = 0.1
+derive = "soilgrids_0_30"
+variable = "soc"
+
+[soil_drainage]
+label = "Soil drainage class"
+source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/hwsd_v2/HWSD2.bil"
+dataset = "HWSD v2"
+unit = "class 1-7"
+resample = "mode"
+derive = "hwsd_drainage"       # soil-unit ids looked up in the attribute database
+sqlite = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/hwsd_v2/HWSD2.sqlite"
+
+# ---- Terrain and land ----
+[slope]
+label = "Slope"
+source = "gee:USGS/SRTMGL1_003"
+band = "elevation"
+dataset = "SRTM"
+unit = "degrees"
+derive = "slope"               # computed from elevation at the native scale, then averaged
+
+[land_cover]
+label = "Land cover (dominant class)"
+source = "gee:ESA/WorldCover/v200"
+band = "Map"
+dataset = "ESA WorldCover 2021"
+unit = "class"
+derive = "class_shares"        # the share of each class in a cell
+
+# canopy cover in the year 2000; newer versions of the asset exist
+[tree_canopy_cover]
+label = "Tree canopy cover"
+source = "gee:UMD/hansen/global_forest_change_2023_v1_11"
+band = "treecover2000"
+dataset = "Hansen Global Forest Change (treecover2000)"
+unit = "percent"
+
+# ---- Project risk ----
+[accessibility_travel_time]
+label = "Travel time to the nearest city"
+source = "gee:Oxford/MAP/accessibility_to_cities_2015_v1_0"
+band = "accessibility"
+dataset = "Oxford MAP accessibility 2015"
+unit = "minutes"
+
+# this file covers Haiti and the Dominican Republic only
+[distance_to_road]
+label = "Distance to the nearest road"
+source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/osm_road_network/gis_osm_roads_free_1.shp"
+dataset = "OpenStreetMap roads (Geofabrik)"
+unit = "km"
+derive = "distance_to_lines"   # straight-line distance to the nearest line, in km
+
+[electrification_index]
+label = "Night-time light (electrification proxy)"
+source = "gee:NOAA/VIIRS/DNB/ANNUAL_V21"
+band = "average"
+dataset = "VIIRS annual night-time lights"
+unit = "nW/cm2/sr"
+derive = "annual_composite"    # one year of the collection: the latest, or add `year = 2023`
+
+# context only: a protected-area category alone does not establish a legal exclusion
+[protected_area_status]
+label = "Share of the cell inside a protected area"
+source = "gee:WCMC/WDPA/current/polygons"
+dataset = "WDPA (World Database on Protected Areas)"
+unit = "share 0-1"
+derive = "polygon_share"       # the share of each cell inside a polygon
+
+# ---- Added for the suitability curves (evidence t4/curves/agroforestry/cross_family) ----
+[elevation]
+label = "Elevation"
+source = "gee:USGS/SRTMGL1_003"
+band = "elevation"
+dataset = "SRTM"
+unit = "m"                     # mean of the 30 m elevation over each cell; shares the asset with slope
+
+[ndvi]
+label = "NDVI (annual median)"
+source = "gee:MODIS/061/MOD13Q1"
+band = "NDVI"
+dataset = "MODIS Terra vegetation indices, 16-day, 250 m"
+unit = "unitless"
+stored_unit = "NDVI x 10000"
+scale = 0.0001
+derive = "annual_median"       # median of the 16-day composites of one year
+year = 2023

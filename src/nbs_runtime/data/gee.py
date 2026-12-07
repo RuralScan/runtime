@@ -21,13 +21,14 @@ import os
 import time
 from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import cache
 from pathlib import Path
 
 import numpy as np
 
 from ..grid import Grid
 from ..rasters import TOPSOIL_LAYERS, WORLDCOVER_CODES
-from ..variables import BY_ID, CATALOG, GEE, VarSpec
+from ..variables import BY_ID, CATALOG, GEE, METRES_PER_DEGREE, VarSpec
 from .cache import LayerCache
 
 # Datasets are set in the variable registry (variables.py), not here.
@@ -39,15 +40,37 @@ SOILGRIDS = {v.params["variable"]: v for v in (BY_ID["soil_organic_carbon"], BY_
 def cache_assets(specs: Iterable[VarSpec] = CATALOG) -> dict[str, str]:
     """What is recorded in a cache key: the asset, band, derivation and parameters of each GEE variable.
 
-    Change any of them (in variables.py) and a new cache folder is used; nothing is overwritten.
+    Change any of them (in config/variables.toml) and a new cache folder is used; nothing is overwritten.
     """
     return {v.id: f"{v.path} {v.band} {v.derive} {dict(v.params)}" for v in specs if v.source == GEE}
 
 
 ASSET_IDS = cache_assets()
+POLYGON_DRAW_M = 30.0                                # polygons are drawn at 30 m before averaging to the grid
 MAX_PIXELS_PER_OUTPUT = 1024                         # Earth Engine's limit for reduceResolution
 MAX_TILE_INPUT_PIXELS = 2_500_000                    # fine pixels one tile may read
 MAX_TILE_CELLS = 256                                 # at most 256 x 256 output cells per tile
+
+
+@cache
+def _asset_scale_m(path: str, band: str | None) -> float:
+    """The pixel size Earth Engine reports for an asset, in metres (one small request, remembered)."""
+    import ee
+
+    is_collection = ee.data.getAsset(path)["type"] == "IMAGE_COLLECTION"
+    image = ee.ImageCollection(path).first() if is_collection else ee.Image(path)
+    return float(image.select(band or 0).projection().nominalScale().getInfo())
+
+
+def native_m(spec: VarSpec) -> float:
+    """Native pixel size of a variable's source in metres, asked from Earth Engine."""
+    if spec.derive == "polygon_share":        # polygons have no pixels, so they are drawn at a fixed size
+        return POLYGON_DRAW_M
+    return _asset_scale_m(spec.path, spec.band)
+
+
+def native_deg(spec: VarSpec) -> float:
+    return native_m(spec) / METRES_PER_DEGREE
 
 
 def soilgrids_band(variable: str, depth: str) -> str:
@@ -214,12 +237,15 @@ def _fetch(image, grid: Grid, native_deg: float, label: str, verbose: bool = Tru
 
 def request_plan(specs: Iterable[VarSpec], grid: Grid,
                  max_input_pixels: int = MAX_TILE_INPUT_PIXELS) -> dict[str, int]:
-    """How many Earth Engine requests loading these variables will make, before it starts."""
+    """How many Earth Engine requests loading these variables will make, before it starts.
+
+    It asks Earth Engine for each layer's pixel size, so `init_ee` must have run first.
+    """
     plan = {}
     for v in specs:
         if v.source != GEE:
             continue
-        n = len(tile_plan(grid, v.native_deg, max_input_pixels))
+        n = len(tile_plan(grid, native_deg(v), max_input_pixels))
         plan[v.id] = n * (len(TOPSOIL_LAYERS) if v.derive == "soilgrids_0_30" else 1)
     plan["total"] = sum(plan.values())
     return plan
@@ -239,8 +265,9 @@ def load_soilgrids_band(grid: Grid, variable: str, depth: str, verbose: bool = T
     image = ee.Image(spec.path)
     band = soilgrids_band(variable, depth)
     _require_band(image, band, spec.path)
-    img = _aggregate(image.select(band), grid, spec.native_deg)
-    return next(iter(_fetch(img, grid, spec.native_deg, band, verbose, max_input_pixels, workers).values()))
+    res = native_deg(spec)
+    img = _aggregate(image.select(band), grid, res)
+    return next(iter(_fetch(img, grid, res, band, verbose, max_input_pixels, workers).values()))
 
 
 def load_worldcover_shares(grid: Grid, verbose: bool = True, max_input_pixels: int = MAX_TILE_INPUT_PIXELS,
@@ -250,8 +277,9 @@ def load_worldcover_shares(grid: Grid, verbose: bool = True, max_input_pixels: i
 
     wc = ee.ImageCollection(LAND_COVER.path).first().select(LAND_COVER.band)
     bands = [wc.eq(code).rename(f"c{code}") for code in WORLDCOVER_CODES]     # masked pixels stay masked
-    img = _aggregate(ee.Image.cat(bands), grid, LAND_COVER.native_deg)
-    out = _fetch(img, grid, LAND_COVER.native_deg, "land cover classes", verbose, max_input_pixels, workers)
+    res = native_deg(LAND_COVER)
+    img = _aggregate(ee.Image.cat(bands), grid, res)
+    out = _fetch(img, grid, res, "land cover classes", verbose, max_input_pixels, workers)
     return {code: out[f"c{code}"] for code in WORLDCOVER_CODES}
 
 
@@ -317,7 +345,7 @@ def _slope(spec: VarSpec, grid: Grid):
 
 
 def _annual_composite(spec: VarSpec, grid: Grid):
-    """One year of an annual collection. params["year"] None means the latest year the asset has."""
+    """One year of an annual collection. Without a `year` it is the latest year the asset has."""
     import ee
 
     years = collection_years(spec.path)
@@ -338,7 +366,7 @@ def _annual_median(spec: VarSpec, grid: Grid):
 
     year = spec.params.get("year")
     if not year:
-        raise ValueError(f"{spec.id}: set params['year'] in variables.py")
+        raise ValueError(f"{spec.id}: add `year = ...` to its table in config/variables.toml")
     col = (ee.ImageCollection(spec.path).filterDate(f"{year}-01-01", f"{year + 1}-01-01")
            .filterBounds(ee.Geometry.Rectangle(list(grid.bbox))).select(spec.band))
     if col.size().getInfo() == 0:
@@ -354,7 +382,7 @@ def _polygon_share(spec: VarSpec, grid: Grid):
           .filter(ee.Filter.inList("STATUS", ["Designated", "Inscribed", "Established"]))
           .filterBounds(ee.Geometry.Rectangle(list(grid.bbox))))
     return (ee.Image.constant(0).byte().paint(fc, 1)
-            .setDefaultProjection(ee.Projection("EPSG:4326").atScale(spec.native_m)))
+            .setDefaultProjection(ee.Projection("EPSG:4326").atScale(native_m(spec))))
 
 
 IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_composite,
@@ -364,4 +392,4 @@ IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_compos
 def load_gee_image(spec: VarSpec, grid: Grid, **kw) -> np.ndarray:
     """Any single-band Earth Engine variable, averaged to the grid and converted to its unit."""
     image = IMAGE_STEPS[spec.derive](spec, grid)
-    return load_image_band(grid, image, spec.native_deg, spec.id, **kw) * spec.scale
+    return load_image_band(grid, image, native_deg(spec), spec.id, **kw) * spec.scale
