@@ -14,7 +14,7 @@ from .grid import Grid
 from .suitability import STATUS
 
 GREY = "#d9d9d9"
-STATUS_COLORS = {0: "#1F8A70", 1: "#C3CCD2", 2: "#8C8C8C", 3: "#E6A23C"}
+STATUS_COLORS = {0: "#1F8A70", 1: "#C3CCD2", 2: "#8C8C8C", 3: "#E6A23C", 4: "#B23A48"}
 
 
 def _save(fig, out_path):
@@ -43,13 +43,19 @@ def _prefix(synthetic: bool) -> str:
 
 # --------------------------------------------------------------------------- recipes
 
-def plot_curves(family, layers: Mapping[str, np.ndarray] | None = None, out_path: Path | None = None):
-    """Each recipe's function, with its role and weight. With layers, the distribution of the AOI's values
-    is drawn under the curve, so the share outside the evidence (the nodes) can be seen."""
+def plot_curves(family, layers: Mapping[str, np.ndarray] | None = None, out_path: Path | None = None,
+                weights: str = "recipe"):
+    """Each curve's function, with its role, weight and hard limits (red dashes). With layers (in the curve's
+    unit), the distribution of the AOI's values is drawn under the curve, so the share beyond the nodes shows."""
     import matplotlib.pyplot as plt
 
+    from .recipes import RecipeError
+
     recs = family.recipes
-    w = family.modulating_weights()
+    try:
+        w = family.modulating_weights(weights)
+    except RecipeError:                         # a modulating curve without weight: show "w = ?"
+        w = {}
     n = len(recs)
     cols = min(n, 4)
     rows = -(-n // cols)
@@ -70,24 +76,29 @@ def plot_curves(family, layers: Mapping[str, np.ndarray] | None = None, out_path
                 ax2.hist(v, bins=40, range=(lo, hi), color="#9FB1BD", alpha=0.45)
                 ax2.set_yticks([])
                 out = np.mean((v < x[0]) | (v > x[-1]))
-                ax.text(0.02, 0.04, f"{out:.0%} of cells outside the evidence", transform=ax.transAxes,
+                ax.text(0.02, 0.04, f"{out:.0%} of cells beyond the nodes", transform=ax.transAxes,
                         fontsize=8, color="#555555")
         if r.low and r.high:
             ax.fill_between(x, r.low, r.high, color=color, alpha=0.15, lw=0)
         ax.plot(x, r.score, "-o", color=color, lw=2, ms=4, zorder=3)
         ax.axvspan(lo, x[0], color=GREY, alpha=0.5, lw=0)
         ax.axvspan(x[-1], hi, color=GREY, alpha=0.5, lw=0)
+        for b in getattr(r, "limits", (None, None)):
+            if b is not None:
+                ax.axvline(b, color="#B23A48", ls="--", lw=1.2, zorder=4)
+                lo, hi = min(lo, b), max(hi, b)
         ax.set_xlim(lo, hi)
         ax.set_ylim(0, 1.02)
         ax.set_zorder(ax.get_zorder() + 1)
         ax.patch.set_visible(False)
-        tag = "limiting" if role == "limiting" else f"modulating, w = {w[r.variable]:.2f}"
+        tag = ("limiting" if role == "limiting" else
+               f"modulating, w = {w[r.variable]:.2f}" if r.variable in w else "modulating, w = ?")
         ax.set_title(f"{r.variable}\n({tag})", fontsize=10, color=color)
         ax.set_xlabel(r.unit, fontsize=8)
         ax.set_ylabel("score z", fontsize=8)
         ax.tick_params(labelsize=7)
-    fig.suptitle(f"Recipes: {family.nbs}/{family.family}  (grey = outside the evidence)", fontsize=12,
-                 fontweight="bold")
+    fig.suptitle(f"Curves: {family.nbs}/{family.family}  (grey = beyond the nodes, red dashes = hard limit)",
+                 fontsize=12, fontweight="bold")
     fig.tight_layout()
     return _save(fig, out_path)
 
