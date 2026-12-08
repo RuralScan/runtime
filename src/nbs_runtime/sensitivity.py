@@ -3,7 +3,8 @@
 Three tests, none of which needs anything beyond the recipes (no low/high bands):
 
 1. equal_weights   the same map with equal modulating weights (the methodology's benchmark).
-2. dirichlet       many draws of the modulating weights around the recipe weights. Per pixel:
+2. dirichlet       many draws of the modulating weights around the weights used (recipe, equal or
+                   CRITIC). Per pixel:
                    median, 5-95% range and the probability of being in the top quintile.
 3. leave_one_out   the map recomputed without each variable in turn (weights renormalised).
 
@@ -66,7 +67,7 @@ def retained(base_top: np.ndarray, other_top: np.ndarray) -> float:
 def equal_weights(family: Family, layers: Mapping[str, Any], eligible: Any = None,
                   base: Result | None = None, outside: str = "unknown") -> dict[str, Any]:
     base = base or compute(family, layers, eligible, outside=outside)
-    eq = compute(family, layers, eligible, weights="equal", outside=outside)
+    eq = compute(family, layers, eligible, weights="equal", outside=outside, inside=base.inside)
     both = base.scored & eq.scored          # weights cannot move a pixel past a hard limit, so those are left out
     return {
         "result": eq,
@@ -159,13 +160,15 @@ def leave_one_out(family: Family, layers: Mapping[str, Any], eligible: Any = Non
     """Recompute without each variable. Compared on the pixels scored in both maps."""
     base = base or compute(family, layers, eligible, outside=outside)
     btop = top_mask(base.S)
-    # the same weights as the base map, renormalised without the dropped variable
-    kw = ({"custom_weights": base.weights} if base.weight_mode == "custom" else {"weights": base.weight_mode})
+    # the same weights as the base map, renormalised without the dropped variable (CRITIC weights are not
+    # recomputed: the test isolates the effect of the variable, not of a new set of weights)
+    kw = ({"custom_weights": base.weights} if base.weight_mode in ("custom", "critic")
+          else {"weights": base.weight_mode})
     out = {}
     for v in family.variables:
         if len(family.variables) == 1:
             break
-        r = compute(family, layers, eligible, outside=outside, drop=(v,), **kw)
+        r = compute(family, layers, eligible, outside=outside, drop=(v,), inside=base.inside, **kw)
         both = base.scored & r.scored
         out[v] = {
             "role": family.roles[v],

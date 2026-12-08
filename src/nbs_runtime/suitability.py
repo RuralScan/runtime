@@ -15,6 +15,7 @@ the pixel unsuitable whatever the other curves score, as the evidence repository
 HARD_LIMIT. With "unknown" or "clamp" no hard limit is applied.
 
 Pixel states (precedence from top to bottom):
+    OUTSIDE_AOI       outside the study area (only when `inside` is given); left out of every count
     NOT_ELIGIBLE      the land cover is not eligible for this NbS
     HARD_LIMIT        a value is past a hard limit of its curve (outside="evidence" only); S = 0
     NO_DATA           a required input (or the land cover) has no data
@@ -29,17 +30,20 @@ from typing import Any
 
 import numpy as np
 
+from .critic import Critic, critic
 from .curves import beyond_limits, evaluate
 from .recipes import Family
 
-SCORED, NOT_ELIGIBLE, NO_DATA, OUTSIDE_EVIDENCE, HARD_LIMIT = 0, 1, 2, 3, 4
+SCORED, NOT_ELIGIBLE, NO_DATA, OUTSIDE_EVIDENCE, HARD_LIMIT, OUTSIDE_AOI = 0, 1, 2, 3, 4, 5
 STATUS = {
     SCORED: "scored",
     NOT_ELIGIBLE: "not eligible (land cover)",
     NO_DATA: "not evaluated: an input has no data",
     OUTSIDE_EVIDENCE: "not evaluated: a value is outside the evidence of its curve",
     HARD_LIMIT: "unsuitable: a value is past a hard limit of its curve",
+    OUTSIDE_AOI: "outside the study area",
 }
+WEIGHT_MODES = ("equal", "recipe", "critic")
 
 
 @dataclass
@@ -59,17 +63,25 @@ class Result:
     dropped: tuple[str, ...] = ()
     notes: list[str] = field(default_factory=list)
     hard: dict[str, np.ndarray] = field(default_factory=dict)   # variable -> past its hard limit (evidence)
+    critic: Critic | None = None          # CRITIC diagnostics when weights = "critic"
+    inside: np.ndarray | None = None      # True inside the study area (None = every cell)
+
+    @property
+    def in_area(self) -> np.ndarray:
+        return self.status != OUTSIDE_AOI
 
     @property
     def scored(self) -> np.ndarray:
         return self.status == SCORED
 
-    def status_counts(self) -> dict[str, int]:
-        return {STATUS[k]: int((self.status == k).sum()) for k in STATUS}
+    def status_counts(self, include_outside_aoi: bool = False) -> dict[str, int]:
+        """Cells in each state. Cells outside the study area are left out unless asked for."""
+        keys = [k for k in STATUS if include_outside_aoi or k != OUTSIDE_AOI]
+        return {STATUS[k]: int((self.status == k).sum()) for k in keys}
 
     def outside_share(self, inputs: Mapping[str, Any]) -> dict[str, float]:
         """Share of eligible pixels with data whose value is outside each recipe's nodes."""
-        elig = self.G > 0          # NaN compares False: unknown land cover is left out
+        elig = (self.G > 0) & self.in_area      # NaN compares False: unknown land cover is left out
         out = {}
         for v, zv in self.z.items():
             x = np.asarray(inputs[v], dtype=float)
@@ -79,7 +91,7 @@ class Result:
 
     def hard_limit_counts(self) -> dict[str, int]:
         """How many eligible pixels each variable puts past a hard limit (several can at once)."""
-        elig = self.G != 0
+        elig = (self.G != 0) & self.in_area
         return {v: int((h & elig).sum()) for v, h in self.hard.items()}
 
     def driver_counts(self) -> dict[str, int]:
@@ -100,15 +112,21 @@ def compute(
     custom_weights: Mapping[str, float] | None = None,
     outside: str = "unknown",
     drop: tuple[str, ...] = (),
+    inside: Any = None,
 ) -> Result:
     """Suitability of one family on a grid.
 
     layers          variable name -> array of raw values (all on the same grid)
     eligible        G: boolean array, or 1/0/NaN (NaN = land cover unknown); None = everything eligible
-    weights         "recipe" (renormalised recipe weights) or "equal"
+    weights         "recipe" (the curves' weights renormalised), "equal", or "critic" (computed from the
+                    modulating scores of the cells that get a score; see critic.py)
     custom_weights  explicit modulating weights (normalised here); overrides `weights`
     drop            variables left out (used by the leave-one-out sensitivity test)
+    inside          True inside the study area; cells outside get OUTSIDE_AOI and are left out of counts
+                    and of the CRITIC sample (None = every cell is in the area)
     """
+    if custom_weights is None and weights not in WEIGHT_MODES:
+        raise ValueError(f"weights must be one of {WEIGHT_MODES}")
     used = [v for v in family.variables if v not in drop]
     if not used:
         raise ValueError("every variable was dropped")
@@ -132,10 +150,28 @@ def compute(
     lim = [r.variable for r in family.by_role("limiting", drop)]
     mod = [r.variable for r in family.by_role("modulating", drop)]
 
+    in_area = np.ones(shape, dtype=bool) if inside is None else np.asarray(inside, dtype=bool)
+    if in_area.shape != shape:
+        raise ValueError("inside mask is not on the same grid as the layers")
+    crit = None
+    notes = []
     if custom_weights is not None:
         tot = sum(custom_weights[v] for v in mod)
         w = {v: custom_weights[v] / tot for v in mod}
         mode = "custom"
+    elif weights == "critic":
+        # the cells that will get a score: eligible, every input known and within its evidence, no hard limit
+        known = np.all([np.isfinite(z[v]) for v in used], axis=0) & ~np.isnan(G)
+        past = np.any(list(hard.values()), axis=0) if hard else np.zeros(shape, dtype=bool)
+        sample = (G == 1) & known & ~past & in_area
+        crit = critic({v: z[v] for v in mod}, mask=sample) if mod else None
+        if crit is not None and crit.weights is not None:
+            w = {v: crit.weights[v] for v in mod}
+        else:
+            w = {v: 1.0 / len(mod) for v in mod}
+            if mod:
+                notes.append(f"CRITIC gave no weights ({crit.reason}); equal weights used instead")
+        mode = "critic"
     else:
         w = family.modulating_weights(weights, drop)
         mode = weights
@@ -164,20 +200,22 @@ def compute(
     if hard:
         status[np.any(list(hard.values()), axis=0)] = HARD_LIMIT
     status[G == 0] = NOT_ELIGIBLE
+    status[~in_area] = OUTSIDE_AOI
     S = np.where(status == SCORED, S, np.nan)
     S[status == HARD_LIMIT] = 0.0
 
-    notes = []
     if outside == "clamp":
         notes.append("outside='clamp': values beyond the evidence take the end-node score, hard limits ignored")
     elif outside == "evidence":
         notes.append("outside='evidence': past a hard limit S = 0; elsewhere beyond the nodes the end score is held")
-    if mode != "recipe":
+    if mode == "critic" and crit is not None and crit.weights is not None:
+        notes.append(f"weights: CRITIC from {crit.n:,} scored cells (they depend on this area and these cells)")
+    elif mode != "recipe":
         notes.append(f"weights: {mode}")
     if drop:
         notes.append(f"dropped: {', '.join(drop)}")
     return Result(S, L, M, G, z, status, driver.astype(np.int16), tuple(lim), tuple(mod), w, mode,
-                  outside, tuple(drop), notes, hard)
+                  outside, tuple(drop), notes, hard, crit, None if inside is None else in_area)
 
 
 # --------------------------------------------------------------------------- across families

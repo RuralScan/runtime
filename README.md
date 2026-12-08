@@ -9,7 +9,9 @@ suitability maps, with the uncertainty that comes with them. The methodology is 
 - **L**: the lowest score among the *limiting* variables (no weights): the most limiting factor rules.
 - **G**: 1 where the land cover is one where the NbS can be implemented, 0 where not.
 - **M**: the weighted sum of the *modulating* scores: the curves' weights renormalised among them
-  (`weights = "recipe"`), or equal weights (`"equal"`, the default while the curves lack weights).
+  (`weights = "recipe"`), equal weights (`"equal"`, the default while the curves lack weights), or weights computed
+  from the data with CRITIC (`"critic"`: more weight to a score that varies more and disagrees with the others in
+  this area; it describes the data, not importance).
 
 Beyond the nodes of a curve (`outside = "evidence"`, the evidence repository's rule): past a hard limit in
 `valid_range` the cell is unsuitable (S = 0); elsewhere the end score is held. `outside = "unknown"` leaves those
@@ -40,6 +42,11 @@ uv run python scripts/demo_suitability.py --png demo.png  # the whole index on s
 
 Notebooks: select `.venv` as the kernel (VS Code), or `uv run --with jupyter jupyter lab`.
 
+- `notebooks/00_rural_scan_guide.ipynb` is the step-by-step guide, in plain English: every parameter with a
+  worked example, the suitability workflow section by section (curves, gates, roles, eligibility, scores, the
+  three weighting options including CRITIC, the index, classes and the sensitivity analysis explained in detail),
+  and where project risk and opportunity space will plug in. One notebook for every NbS: change `RUN_CONFIG`,
+  `NBS` and `FAMILY`.
 - `notebooks/01_suitability.ipynb` runs the whole workflow, one step per section: the evidence curves,
   plan, grid, inputs, scores, L, G, M and S, one pixel explained step by step, classes, sensitivity
   (equal weights, Dirichlet weights, leave one variable out) and the outputs (GeoTIFFs, arrays and a manifest

@@ -6,8 +6,11 @@
 [run]
 nbs = "agroforestry"
 family = "cross_family"
-weights = "equal"           # equal | recipe: the curves' weights renormalised among the modulating variables.
-                            # The pinned curves have no weight for slope and ndvi, so "recipe" is a hold for now.
+weights = "equal"           # equal | recipe | critic
+                            #   recipe: the curves' weights renormalised among the modulating variables. The pinned
+                            #           curves have no weight for slope and ndvi, so "recipe" is a hold for now.
+                            #   critic: computed from the data (how much each score varies and disagrees with the
+                            #           others in this area's scored cells); see src/nbs_runtime/critic.py
 outside = "evidence"        # beyond the nodes: evidence (valid_range: past a hard limit S = 0, else the end
                             # score is held, as t4/README.md says) | unknown (not evaluated) | clamp
 
@@ -22,12 +25,12 @@ resolution_m = 1000
 
 [eligibility]
 mode = "apply"              # apply: read ESA WorldCover | skip: every cell eligible (quick look)
-classes = [30, 40]          # grassland, cropland
+classes = [20, 30, 40]      # shrubland, grassland, cropland (the evidence gates say yes to scrub, pasture, cropland)
 min_share = 0.5             # a cell is eligible when these classes cover at least half of it
 
 [sensitivity]
 n_draws = 300               # Dirichlet draws of the modulating weights
-concentration = 50.0        # larger keeps the draws closer to the recipe weights
+concentration = 50.0        # larger keeps the draws closer to the weights used
 seed = 20261124
 
 [data]

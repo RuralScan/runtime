@@ -46,7 +46,14 @@ z_j = f_j(x_j)                         linear between the recipe's nodes
 - **A curve without a role** is left out of the run, with a warning: `config/roles.toml` decides which of the
   evidence's curves enter the index.
 - **Weights.** `weights = "recipe"` needs a weight in every modulating curve, and `plan()` holds the run when one
-  is missing; `"equal"` gives each modulating variable the same weight.
+  is missing; `"equal"` gives each modulating variable the same weight; `"critic"` computes them from the data
+  (`critic.py`, Diakoulaki et al. 1995): C_j = sd_j x sum_k (1 - r_jk) over the modulating scores of the cells that
+  get a score, w_j = C_j / sum C. The scores are already 0-1 and point the same way, so they are not stretched
+  again. CRITIC measures variation and disagreement in this area, not importance: the weights change with the
+  area, the eligible classes and the hard limits, a score that barely varies gets almost no weight, and a
+  near-duplicate is not merged (RuralScan/method, `critic-assessment-2026-11-24.md`, keeps it diagnostic for the
+  T2/T5 priorities). With fewer than two varying scores no weights are invented: equal weights are used and the
+  result says so. The leave-one-out test keeps the CRITIC weights of the base map, renormalised.
 - **Beyond the nodes** (`outside`):
   - `"evidence"` (default) follows the evidence repository (`t4/README.md`): a value past a number in
     `valid_range` (a hard limit) makes the cell unsuitable whatever the other curves score (`HARD_LIMIT`, S = 0);
@@ -60,7 +67,8 @@ z_j = f_j(x_j)                         linear between the recipe's nodes
   families per cell (mean with failing families counted as 0, breadth, quality), as the worked example does for
   species. The rule for one layer per practice is still to be agreed.
 
-Pixel states, by precedence: `NOT_ELIGIBLE`, `HARD_LIMIT`, `NO_DATA`, `OUTSIDE_EVIDENCE`, `SCORED`. `Result` keeps L, G, M, every z and which limiting variable sets L, so any cell can be
+Pixel states, by precedence: `OUTSIDE_AOI` (outside the study area, only when `inside` is given; left out of every
+count and of the CRITIC sample), `NOT_ELIGIBLE`, `HARD_LIMIT`, `NO_DATA`, `OUTSIDE_EVIDENCE`, `SCORED`. `Result` keeps L, G, M, every z and which limiting variable sets L, so any cell can be
 explained step by step (`workflow.explain_pixel`).
 
 **Classes.** Score 0 is its own class; positive scores are split into quintiles over the scored area (3 classes when

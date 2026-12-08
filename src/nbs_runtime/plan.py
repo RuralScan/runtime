@@ -93,7 +93,11 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
         p.warnings.append("eligibility: SKIPPED, every cell is treated as eligible land cover")
     if cfg.run.outside == "clamp":
         p.warnings.append("outside='clamp': values beyond the evidence take the score of the nearest end node")
-    if cfg.run.weights != "recipe":
+    if cfg.run.weights == "critic":
+        p.warnings.append("weights: CRITIC, computed from the scores of this area's scored cells. They measure how "
+                          "much each variable varies and disagrees with the others here, not how important it is, "
+                          "and they change with the area, the eligible classes and the hard limits")
+    elif cfg.run.weights != "recipe":
         p.warnings.append(f"weights: {cfg.run.weights}, not the weights in the curves")
     cells = cfg.aoi.estimated_cells(cfg.grid.resolution_m)
     if cells is not None and cells > CELL_WARNING:

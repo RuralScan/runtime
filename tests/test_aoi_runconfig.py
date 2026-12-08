@@ -53,7 +53,7 @@ def test_config_loads_and_validates():
     assert cfg.validate() == []
     assert (cfg.run.nbs, cfg.run.family) == ("agroforestry", "cross_family")
     assert cfg.aoi.bbox == HAITI
-    assert cfg.eligibility.classes == (30, 40)
+    assert cfg.eligibility.classes == (20, 30, 40)
     assert cfg.data.order == ("local", "hf")
 
 
@@ -73,7 +73,7 @@ def test_a_typo_is_an_error_not_a_silent_default():
 def test_invalid_values_are_reported():
     bad = RunConfig.from_dict({
         "aoi": {"bbox": list(HAITI)},
-        "run": {"weights": "critic", "outside": "extrapolate"},
+        "run": {"weights": "entropy", "outside": "extrapolate"},
         "eligibility": {"classes": [40, 41], "min_share": 0},
         "sensitivity": {"n_draws": 0},
         "grid": {"resolution_m": 0},
@@ -91,4 +91,4 @@ def test_fingerprint_follows_the_config():
     assert a.fingerprint() == RunConfig.load(CFG).fingerprint()
     assert a.fingerprint() != RunConfig.load(CFG, {"run": {"weights": "recipe"}}).fingerprint()
     d = json.loads(a.to_json())
-    assert d["aoi"]["bbox"] == list(HAITI) and d["eligibility"]["classes"] == [30, 40]
+    assert d["aoi"]["bbox"] == list(HAITI) and d["eligibility"]["classes"] == [20, 30, 40]

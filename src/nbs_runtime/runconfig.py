@@ -15,7 +15,7 @@ from typing import Any
 from .aoi import AOI
 from .curves import OUTSIDE
 from .rasters import WORLDCOVER_CODES
-from .recipes import WEIGHT_MODES
+from .suitability import WEIGHT_MODES
 
 ELIGIBILITY_MODES = ("apply", "skip")
 FILE_ORDER = ("local", "hf")
@@ -26,7 +26,7 @@ HF_MODES = ("stream", "download")
 class RunSpec:
     nbs: str = "agroforestry"            # folder under evidence/t4/curves
     family: str = "cross_family"         # folder under evidence/t4/curves/<nbs>
-    weights: str = "recipe"              # "recipe" (renormalised among modulating) or "equal"
+    weights: str = "recipe"              # "recipe" (curve weights renormalised), "equal" or "critic" (from the data)
     outside: str = "evidence"            # beyond the nodes: "evidence" (valid_range rule), "unknown" or "clamp"
 
 
@@ -38,14 +38,14 @@ class GridSpec:
 @dataclass(frozen=True)
 class EligibilitySpec:
     mode: str = "apply"                  # "apply" reads land cover; "skip" treats every cell as eligible
-    classes: tuple[int, ...] = (30, 40)  # ESA WorldCover classes where the NbS can be implemented
+    classes: tuple[int, ...] = (20, 30, 40)  # ESA WorldCover classes where the NbS can be implemented
     min_share: float = 0.5               # a cell is eligible when at least this share of it is in `classes`
 
 
 @dataclass(frozen=True)
 class SensitivitySpec:
     n_draws: int = 300                   # Dirichlet draws of the modulating weights
-    concentration: float = 50.0          # larger keeps the draws closer to the recipe weights
+    concentration: float = 50.0          # larger keeps the draws closer to the weights used
     seed: int = 20261124
 
 

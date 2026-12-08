@@ -37,7 +37,7 @@ class Inputs:
 
 
 def load_inputs(family: Family, ctx: LoadContext, eligibility_mode: str = "apply",
-                classes: tuple[int, ...] = (30, 40), min_share: float = 0.5) -> Inputs:
+                classes: tuple[int, ...] = (20, 30, 40), min_share: float = 0.5) -> Inputs:
     """Load every variable of the family, and the land cover for G. A variable that fails is reported.
 
     Each layer is converted from its dataset's unit (config/variables.toml) to its curve's unit (units.py);

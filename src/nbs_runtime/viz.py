@@ -14,7 +14,7 @@ from .grid import Grid
 from .suitability import STATUS
 
 GREY = "#d9d9d9"
-STATUS_COLORS = {0: "#1F8A70", 1: "#C3CCD2", 2: "#8C8C8C", 3: "#E6A23C", 4: "#B23A48"}
+STATUS_COLORS = {0: "#1F8A70", 1: "#C3CCD2", 2: "#8C8C8C", 3: "#E6A23C", 4: "#B23A48", 5: "#FFFFFF"}
 
 
 def _save(fig, out_path):
@@ -143,7 +143,9 @@ def plot_index(result, grid: Grid, synthetic: bool = False, out_path: Path | Non
     ax = axes[1, 1]
     ax.imshow(result.status, cmap=cm, vmin=-0.5, vmax=len(codes) - 0.5, extent=grid.extent, origin="upper",
               interpolation="nearest")
-    ax.legend(handles=[mpatches.Patch(color=STATUS_COLORS[c], label=STATUS[c]) for c in codes],
+    shown = [c for c in codes if c != 5 or (result.status == 5).any()]   # "outside the study area" only if used
+    ax.legend(handles=[mpatches.Patch(facecolor=STATUS_COLORS[c], edgecolor="#999999", label=STATUS[c])
+                       for c in shown],
               loc="upper center", bbox_to_anchor=(0.5, -0.08), fontsize=7, frameon=False)
     ax.set_title("Pixel state", fontsize=10)
     ax.tick_params(labelsize=7)
@@ -345,3 +347,47 @@ def plot_group_overview(audits, grid: Grid, title: str, out_path: Path | None = 
     if out_path is not None:
         fig.savefig(out_path, dpi=140)
     return fig
+
+
+def plot_weights(options: Mapping[str, Mapping[str, float]], out_path: Path | None = None):
+    """Modulating weights side by side, one group of bars per variable and one bar per option."""
+    import matplotlib.pyplot as plt
+
+    names = sorted({v for w in options.values() for v in w})
+    labels = list(options)
+    colors = _category_colors(len(labels), "Set2")
+    fig, ax = plt.subplots(figsize=(1.6 * len(names) + 2, 3.6))
+    width = 0.8 / max(len(labels), 1)
+    for i, lab in enumerate(labels):
+        vals = [options[lab].get(v, 0.0) for v in names]
+        xs = np.arange(len(names)) + (i - (len(labels) - 1) / 2) * width
+        bars = ax.bar(xs, vals, width, label=lab, color=colors[i])
+        for b, v in zip(bars, vals):
+            ax.text(b.get_x() + b.get_width() / 2, v + 0.01, f"{v:.2f}", ha="center", fontsize=7)
+    ax.set_xticks(np.arange(len(names)), names, fontsize=9)
+    ax.set_ylabel("weight in M", fontsize=9)
+    ax.set_ylim(0, max(0.6, max(max(w.values(), default=0) for w in options.values()) + 0.1))
+    ax.legend(fontsize=8, frameon=False)
+    ax.set_title("Modulating weights (each option sums to 1)", fontsize=10)
+    ax.spines[["top", "right"]].set_visible(False)
+    return _save(fig, out_path)
+
+
+def plot_correlation(correlation: Mapping[str, Mapping[str, float]], out_path: Path | None = None,
+                     title: str = "Correlation between the modulating scores"):
+    """Heatmap of a correlation table (as CRITIC reports it)."""
+    import matplotlib.pyplot as plt
+
+    names = list(correlation)
+    R = np.array([[correlation[a].get(b, np.nan) for b in names] for a in names])
+    fig, ax = plt.subplots(figsize=(1.1 * len(names) + 2, 1.0 * len(names) + 1.2))
+    im = ax.imshow(R, cmap="RdBu_r", vmin=-1, vmax=1)
+    for i in range(len(names)):
+        for j in range(len(names)):
+            ax.text(j, i, f"{R[i, j]:.2f}", ha="center", va="center", fontsize=8,
+                    color="white" if abs(R[i, j]) > 0.6 else "black")
+    ax.set_xticks(range(len(names)), names, rotation=30, ha="right", fontsize=8)
+    ax.set_yticks(range(len(names)), names, fontsize=8)
+    fig.colorbar(im, ax=ax, shrink=0.8, label="Pearson r")
+    ax.set_title(title, fontsize=10)
+    return _save(fig, out_path)
