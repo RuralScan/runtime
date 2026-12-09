@@ -1,8 +1,9 @@
 """plan(): say what is ready and what blocks a run, without touching any raster.
 
 A hold blocks the run: the evidence checkout is missing or not at the pinned commit, a curve does not load, a
-variable has no data source, a unit has no exact conversion, or weights = "recipe" with a modulating variable
-whose curve has no weight. A warning is something to keep in mind when reading the results.
+variable has no data source, a unit has no exact conversion, weights = "recipe" with a modulating variable
+whose curve has no weight, or the project-risk rules do not load. A warning is something to keep in mind when
+reading the results.
 """
 from __future__ import annotations
 
@@ -13,7 +14,9 @@ from typing import Any
 from . import units
 from .recipes import RECIPES_ROOT, ROLES_PATH, Family, RecipeError, evidence_problems, load_family
 from .runconfig import RunConfig
+from .space import class_name
 from .variables import BY_ID
+from .workflow import risk_rules
 
 # above this many cells at the chosen resolution, a laptop run or Earth Engine is likely to struggle
 CELL_WARNING = 20_000_000
@@ -43,6 +46,7 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
     cfg = config if isinstance(config, RunConfig) else RunConfig.load(config)
     p = Plan(cfg.run.nbs, cfg.run.family, cfg.fingerprint(), cfg.aoi.fingerprint())
     p.holds += [f"config: {m}" for m in cfg.validate()]
+    _opportunity_space(cfg, p)
 
     if Path(recipes_root) == RECIPES_ROOT:
         problems = evidence_problems()
@@ -103,3 +107,23 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
     if cells is not None and cells > CELL_WARNING:
         p.warnings.append(f"grid: about {cells:,} cells at {cfg.grid.resolution_m} m; consider a coarser grid")
     return p
+
+
+def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
+    """The choices that shape the opportunity space: the classes kept and the rules that exclude."""
+    try:
+        rules = risk_rules(cfg.project_risk.actions)
+    except (OSError, ValueError) as e:              # a rules file that does not parse is a ValueError too
+        p.holds.append(f"project risk: {e}")
+        return
+    excluding = [v for v, r in rules.items() if r["action"] == "exclude"]
+    if excluding:
+        p.warnings.append(f"project risk: cells flagged for {', '.join(excluding)} leave the opportunity space, and "
+                          "cells where those layers have no data are left unknown")
+    else:
+        p.warnings.append("project risk: no rule excludes; every flag is a warning or is ignored")
+    sp = cfg.space
+    if not sp.edges:
+        kept = ", ".join(class_name(c, sp.n_classes) for c in sorted(sp.keep))
+        p.warnings.append(f"space: the {sp.n_classes} suitability classes are quantiles of this area, so the "
+                          f"classes kept ({kept}) are the best land here, not an absolute level")

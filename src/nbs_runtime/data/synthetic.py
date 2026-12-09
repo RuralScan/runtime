@@ -33,7 +33,13 @@ _SYNTH_RANGE = {
     "soil_ph": (4.8, 8.2), "soil_organic_carbon": (8.0, 70.0), "slope": (0.0, 30.0),
     "elevation": (0.0, 2600.0), "ndvi": (0.1, 0.85),
     "tree_canopy_cover": (0.0, 95.0), "accessibility_travel_time": (15.0, 900.0),
-    "distance_to_road": (0.0, 25.0), "electrification_index": (0.0, 6.0), "protected_area_status": (0.0, 1.0),
+    "distance_to_road": (0.0, 25.0), "electrification_index": (0.0, 6.0),
+    # Hazards sit at their minimum over most land (no flood, no fire, no protected area), with some land past
+    # the starting limits of config/project_risk.toml. A range that starts below the variable's plausible
+    # minimum is cut off there, which gives that flat part.
+    "flood_hazard": (-1.5, 1.2), "coastal_flood_hazard": (-3.0, 1.0), "fire_hazard": (-0.2, 0.2),
+    "wind_cyclone_hazard": (25.0, 48.0), "heat_stress_hazard": (-10.0, 18.0), "drought_hazard": (0.65, 1.0),
+    "volcano_hazard": (-3.0, 1.5), "conflict_fragility_index": (-1.0, 0.8), "protected_area_status": (-1.5, 1.0),
 }
 
 
@@ -47,5 +53,7 @@ def synthetic_variable(spec, grid: Grid, seed: int = 1, nodata_share: float = 0.
     else:
         low, high = _SYNTH_RANGE.get(spec.id) or spec.plausible or (0.0, 1.0)
         out = low + (high - low) * f
+        if spec.plausible:
+            out = np.clip(out, *spec.plausible)
     gaps = rng.random(grid.shape) < nodata_share
     return np.where(gaps, np.nan, out)

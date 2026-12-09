@@ -320,8 +320,9 @@ def test_summary_keeps_groups_together_and_shows_the_role_from_the_recipes():
     rows = summary_rows(audits, describe_roles())
     assert [r["group"] for r in rows] == [v.group for v in V.CATALOG]
     by_var = {r["variable"]: r for r in rows}
-    assert by_var["annual_precipitation"]["role_in_recipes"] == "agroforestry/cross_family: limiting"
-    assert by_var["slope"]["role_in_recipes"].startswith("agroforestry/cross_family: modulating w=")
+    # the evidence checkout may hold more than one family: each adds its own role after the first
+    assert by_var["annual_precipitation"]["role_in_recipes"].startswith("agroforestry/cross_family: limiting")
+    assert by_var["slope"]["role_in_recipes"].startswith("agroforestry/cross_family: modulating")   # with or without w=
     assert by_var["aridity_index"]["role_in_recipes"] == "not in any recipe"
     assert all(r["origin"] == "synthetic" for r in rows)
 

@@ -14,6 +14,7 @@ from typing import Any
 
 from .aoi import AOI
 from .curves import OUTSIDE
+from .project_risk import ACTIONS
 from .rasters import WORLDCOVER_CODES
 from .suitability import WEIGHT_MODES
 
@@ -43,6 +44,19 @@ class EligibilitySpec:
 
 
 @dataclass(frozen=True)
+class SpaceSpec:
+    n_classes: int = 4                   # suitability classes above score 0: low, moderate, high, very high
+    keep: tuple[int, ...] = (3, 4)       # the classes that form the opportunity space; 1 is the lowest
+    edges: tuple[float, ...] = ()        # fixed class limits (n_classes + 1 scores); empty = quantiles of the area
+
+
+@dataclass(frozen=True)
+class ProjectRiskSpec:
+    # variable -> "exclude" | "warn" | "ignore", in place of the action in config/project_risk.toml
+    actions: dict[str, str] = field(default_factory=dict, hash=False)
+
+
+@dataclass(frozen=True)
 class SensitivitySpec:
     n_draws: int = 300                   # Dirichlet draws of the modulating weights
     concentration: float = 50.0          # larger keeps the draws closer to the weights used
@@ -61,6 +75,8 @@ class RunConfig:
     aoi: AOI = field(default_factory=AOI)
     grid: GridSpec = field(default_factory=GridSpec)
     eligibility: EligibilitySpec = field(default_factory=EligibilitySpec)
+    space: SpaceSpec = field(default_factory=SpaceSpec)
+    project_risk: ProjectRiskSpec = field(default_factory=ProjectRiskSpec)
     sensitivity: SensitivitySpec = field(default_factory=SensitivitySpec)
     data: DataSpec = field(default_factory=DataSpec)
 
@@ -72,9 +88,17 @@ class RunConfig:
         if unknown:
             raise ValueError(f"unknown config section(s): {sorted(unknown)}")
         kw: dict[str, Any] = {}
-        for name, sub in (("run", RunSpec), ("grid", GridSpec), ("sensitivity", SensitivitySpec)):
+        for name, sub in (("run", RunSpec), ("grid", GridSpec), ("sensitivity", SensitivitySpec),
+                          ("project_risk", ProjectRiskSpec)):
             if name in d:
                 kw[name] = _build(sub, d[name], name)
+        if "space" in d:
+            space = dict(d["space"])
+            if "keep" in space:
+                space["keep"] = tuple(int(c) for c in space["keep"])
+            if "edges" in space:
+                space["edges"] = tuple(float(e) for e in space["edges"])
+            kw["space"] = _build(SpaceSpec, space, "space")
         if "eligibility" in d:
             e = dict(d["eligibility"])
             if "classes" in e:
@@ -105,6 +129,8 @@ class RunConfig:
         d["aoi"]["bbox"] = list(self.aoi.bbox) if self.aoi.bbox else None
         d["aoi"]["notes"] = list(self.aoi.notes)
         d["eligibility"]["classes"] = list(self.eligibility.classes)
+        d["space"]["keep"] = list(self.space.keep)
+        d["space"]["edges"] = list(self.space.edges)
         d["data"]["order"] = list(self.data.order)
         return d
 
@@ -136,6 +162,17 @@ class RunConfig:
             problems.append(f"eligibility.classes has codes that are not ESA WorldCover classes: {bad}")
         if not 0 < e.min_share <= 1:
             problems.append("eligibility.min_share must be in (0, 1]")
+        sp = self.space
+        if sp.n_classes < 1:
+            problems.append("space.n_classes must be at least 1")
+        elif not sp.keep or len(set(sp.keep)) != len(sp.keep) or not all(1 <= c <= sp.n_classes for c in sp.keep):
+            problems.append(f"space.keep must be classes from 1 to {sp.n_classes}, each once; got {list(sp.keep)}")
+        if sp.edges and (len(sp.edges) != sp.n_classes + 1 or any(b <= a for a, b in zip(sp.edges, sp.edges[1:])) or
+                         not 0 <= sp.edges[0] <= sp.edges[-1] <= 1):
+            problems.append(f"space.edges must be {sp.n_classes + 1} increasing scores from 0 to 1, or empty")
+        bad = {v: a for v, a in self.project_risk.actions.items() if a not in ACTIONS}
+        if bad:
+            problems.append(f"project_risk.actions must be one of {ACTIONS}; got {bad}")
         if s.n_draws < 1:
             problems.append("sensitivity.n_draws must be at least 1")
         if s.concentration <= 0:

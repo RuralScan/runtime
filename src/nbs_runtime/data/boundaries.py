@@ -13,6 +13,7 @@ URL = ("https://datacatalogfiles.worldbank.org/ddh-published/0038272/3/DR0096331
        "World%20Bank%20Official%20Boundaries%20%28Parquet%29/World%20Bank%20Official%20Boundaries%20-%20Admin%20{}.parquet")
 SOURCE = "World Bank Official Boundaries (catalog DR0096331)"
 CODE_COLUMNS = ("ISO_A3", "ADM1CD_c", "ADM2CD_c")  # level 0, 1, 2; e.g. HTI, HTI002, HTI002001
+NAME_COLUMNS = ("NAM_0", "NAM_1", "NAM_2")         # the English name of the unit at each level
 CACHE_DIR = REPO_ROOT / "cache" / "boundaries"
 
 
@@ -33,3 +34,9 @@ def admin(code: str, level: int = 0):
     if gdf.empty:
         raise ValueError(f"no admin {level} units inside {code!r}")
     return gdf
+
+
+def names(units, level: int) -> list[str]:
+    """The name of each unit of one level, or its code if the file has no name for that level."""
+    column = NAME_COLUMNS[level] if NAME_COLUMNS[level] in units.columns else CODE_COLUMNS[level]
+    return [str(name) for name in units[column]]

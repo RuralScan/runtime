@@ -45,8 +45,9 @@ Notebooks: select `.venv` as the kernel (VS Code), or `uv run --with jupyter jup
 - `notebooks/00_rural_scan_guide.ipynb` is the step-by-step guide, in plain English: every parameter with a
   worked example, the suitability workflow section by section (curves, gates, roles, eligibility, scores, the
   three weighting options including CRITIC, the index, classes and the sensitivity analysis explained in detail),
-  and where project risk and opportunity space will plug in. One notebook for every NbS: change `RUN_CONFIG`,
-  `NBS` and `FAMILY`.
+  then project risk (the rules and one flag per factor) and the opportunity space (the suitability classes
+  kept, minus the cells an excluding rule flags, in km² by class and by admin unit). One notebook for every
+  NbS: change `RUN_CONFIG`, `NBS` and `FAMILY`.
 - `notebooks/01_suitability.ipynb` runs the whole workflow, one step per section: the evidence curves,
   plan, grid, inputs, scores, L, G, M and S, one pixel explained step by step, classes, sensitivity
   (equal weights, Dirichlet weights, leave one variable out) and the outputs (GeoTIFFs, arrays and a manifest
@@ -125,6 +126,16 @@ conflict and protected areas. Each is a layer in `config/variables.toml`, and `c
 says what counts as risky and whether a flagged cell is excluded, kept with a warning, or ignored. Each
 factor is flagged on its own; there is no combined score. `notebooks/0X_project_risk.ipynb` maps the
 flags and how much land each rule takes.
+
+## Opportunity space
+
+The cells where the practice can be considered: those in the suitability classes the run keeps, minus the
+cells flagged by a project-risk rule whose action is "exclude" (`src/nbs_runtime/space.py`). The run file
+says which classes are kept (`[space] keep`) and can replace the action of a rule (`[project_risk] actions`);
+the limits stay in `config/project_risk.toml`, shared by every run. Every cell gets one state: in, out (by
+class, by suitability or by risk) or unknown (suitability not evaluated, or an excluding rule with no data
+there). Unknown is never counted as in or as out. Sections 4 and 5 of the guide notebook map the flags and
+the space and add up its area. What is still to be agreed is listed in `docs/OPEN_DECISIONS.md`.
 
 Contact: Diego Agudelo, d.agudelo@cgiar.org
 

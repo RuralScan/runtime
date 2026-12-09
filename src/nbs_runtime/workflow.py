@@ -1,8 +1,9 @@
 """The steps of a run that sit between the pieces: load the inputs a family needs, explain one pixel,
-write the outputs. The notebook calls these so each of its cells stays short.
+load the project-risk flags, write the outputs. The notebook calls these so each of its cells stays short.
 """
 from __future__ import annotations
 
+import csv
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -12,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from . import __version__, units
+from . import __version__, project_risk, units
 from . import eligibility as elig
 from .curves import beyond_limits
 from .data.variables_loader import LoadContext, VariableData, load_variable
@@ -118,6 +119,49 @@ def explain_pixel(result: Result, family: Family, layers: Mapping[str, Any], row
     return "\n".join(lines)
 
 
+# --------------------------------------------------------------------------- project risk
+
+
+@dataclass
+class Risk:
+    rules: dict[str, dict]                         # the rules applied: those of the run that are not ignored
+    flags: dict[str, np.ndarray]                   # variable -> 1 flagged, 0 not, NaN unknown
+    data: dict[str, VariableData]                  # variable -> the layer behind the flag and where it came from
+    errors: dict[str, str] = field(default_factory=dict)
+
+
+def risk_rules(actions: Mapping[str, str] | None = None,
+               path: Path | str = project_risk.CONFIG) -> dict[str, dict]:
+    """The rules of config/project_risk.toml, with the run's actions in place of the file's.
+
+    The limits stay in the rules file, which every run shares. A run only says what to do with a flag.
+    """
+    rules = project_risk.read_rules(path)
+    for variable, action in (actions or {}).items():
+        if variable not in rules:
+            raise ValueError(f"{variable}: no rule in {Path(path).name}; the rules are {', '.join(rules)}")
+        if action not in project_risk.ACTIONS:
+            raise ValueError(f"{variable}: action is one of {', '.join(project_risk.ACTIONS)}; got {action!r}")
+        rules[variable] = {**rules[variable], "action": action}
+    return rules
+
+
+def load_risk(rules: Mapping[str, Mapping], ctx: LoadContext, inside: np.ndarray | None = None) -> Risk:
+    """Flag every rule that is not ignored. A layer that fails is reported and has no flag.
+
+    `inside` (True in the study area) blanks the flags outside it, as the suitability inputs are.
+    """
+    risk = Risk({v: dict(r) for v, r in rules.items() if r["action"] != "ignore"}, {}, {})
+    for variable, rule in risk.rules.items():
+        layer, flagged = project_risk.flag(variable, rule, ctx)
+        risk.data[variable] = layer
+        if flagged is None:
+            risk.errors[variable] = layer.error
+        else:
+            risk.flags[variable] = flagged if inside is None else np.where(inside, flagged, np.nan)
+    return risk
+
+
 # --------------------------------------------------------------------------- outputs
 
 
@@ -143,6 +187,34 @@ def save_run(out_dir: Path | str, grid: Grid, manifest: Mapping[str, Any], resul
     (out / "manifest.json").write_text(json.dumps(m, indent=2, default=_json_default), encoding="utf-8")
     written.append(out / "manifest.json")
     return written
+
+
+def add_to_run(out_dir: Path | str, grid: Grid, name: str, record: Mapping[str, Any],
+               arrays: Mapping[str, np.ndarray], rasters: Mapping[str, list[np.ndarray]] | None = None,
+               tables: Mapping[str, list[dict]] | None = None) -> list[Path]:
+    """Add a later step to a saved run: its arrays (<name>.npz), GeoTIFFs when rasterio is installed, one CSV
+    per table that has rows, and `record` under `name` in the run's manifest. The run must have been saved
+    first (save_run)."""
+    out = Path(out_dir)
+    manifest_path = out / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    written = [out / f"{name}.npz"]
+    np.savez_compressed(written[0], **{k: np.asarray(v, dtype=np.float32) for k, v in arrays.items()})
+    try:
+        written += write_geotiffs(out, grid, rasters or {})
+    except ImportError:
+        pass
+    for table, rows in (tables or {}).items():
+        if rows:
+            written.append(out / f"{table}.csv")
+            with open(written[-1], "w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+                writer.writeheader()
+                writer.writerows(rows)
+    manifest[name] = record
+    manifest["files"] = sorted({*manifest.get("files", []), *(p.name for p in written)})
+    manifest_path.write_text(json.dumps(manifest, indent=2, default=_json_default), encoding="utf-8")
+    return [*written, manifest_path]
 
 
 def write_geotiffs(out: Path, grid: Grid, rasters: Mapping[str, list[np.ndarray]]) -> list[Path]:

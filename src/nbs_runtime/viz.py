@@ -1,4 +1,5 @@
-"""Figures for the notebooks: recipes, inputs, the index (L, G, M, S), classes and sensitivity.
+"""Figures for the notebooks: recipes, inputs, the index (L, G, M, S), classes, sensitivity, the
+project-risk flags and the opportunity space.
 
 Needs matplotlib (optional dependency). Every function returns the figure and saves it when out_path
 is given. Maps are drawn north-up on the grid's extent; grey means unknown.
@@ -10,11 +11,17 @@ from pathlib import Path
 
 import numpy as np
 
+from . import space as sp
 from .grid import Grid
 from .suitability import STATUS
 
 GREY = "#d9d9d9"
 STATUS_COLORS = {0: "#1F8A70", 1: "#C3CCD2", 2: "#8C8C8C", 3: "#E6A23C", 4: "#B23A48", 5: "#FFFFFF"}
+# Blue for the space, so it is not read as a suitability score (green). Every pair of these colours stays
+# apart for readers with red-green colour blindness; the legend and the area table carry the names.
+SPACE_COLORS = {sp.IN: "#17639A", sp.OUT_CLASS: "#86B7E6", sp.OUT_SUITABILITY: "#E8E8E8", sp.OUT_RISK: "#C8423B",
+                sp.UNKNOWN_SUITABILITY: "#8A8A8A", sp.UNKNOWN_RISK: "#EDA621", sp.OUTSIDE_AOI: "#FFFFFF"}
+WARNING_COLORS = ["#17639A", "#EDA621", "#C2690F", "#763800"]      # 0, 1, 2, 3 or more warnings
 
 
 def _save(fig, out_path):
@@ -174,9 +181,7 @@ def plot_classes(classes, grid: Grid, synthetic: bool = False, out_path: Path | 
     import matplotlib.pyplot as plt
 
     k = classes.k
-    names = ["score 0"] + ([f"class {i}" for i in range(1, k + 1)] if k > 1 else ["score > 0"])
-    if k == 5:
-        names = ["score 0", "very low", "low", "medium", "high", "very high"]
+    names = ["score 0"] + ([sp.class_name(i, k) for i in range(1, k + 1)] if k > 1 else ["score > 0"])
     colors = ["#C3CCD2"] + [plt.get_cmap("YlGn")(0.25 + 0.75 * i / max(k - 1, 1)) for i in range(k)]
     c = np.where(classes.classes < 0, np.nan, classes.classes).astype(float)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 4.8), gridspec_kw={"width_ratios": [1.5, 1]})
@@ -186,7 +191,7 @@ def plot_classes(classes, grid: Grid, synthetic: bool = False, out_path: Path | 
         draw_boundary(ax1, boundary)
     ax1.legend(handles=[mpatches.Patch(color=col, label=n) for col, n in zip(colors, names, strict=True)],
                loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=8, frameon=False)
-    ax1.set_title("Priority classes (grey: not scored)", fontsize=10)
+    ax1.set_title("Suitability classes (grey: not scored)", fontsize=10)
     counts = [int((classes.classes == i).sum()) for i in range(k + 1)]
     ax2.bar(names, counts, color=colors)
     ax2.set_ylabel("cells")
@@ -399,21 +404,69 @@ def _panels(n: int):
     return fig, axes.ravel()
 
 
-def plot_flags(flags, grid: Grid, title: str, out_path: Path | None = None, boundary=None):
-    """One yes/no map per entry of `flags` ({title: map}), with the share of known cells flagged."""
+def plot_flags(flags, grid: Grid, title: str, out_path: Path | None = None, boundary=None, inside=None):
+    """One yes/no map per entry of `flags` ({title: map}), with the share of known cells flagged.
+
+    `inside` (True in the study area) leaves the cells outside it blank instead of drawing them as unknown.
+    """
     import matplotlib.colors as mcolors
+    import matplotlib.patches as mpatches
 
     fig, axes = _panels(len(flags))
-    cmap = mcolors.ListedColormap(["#eeeeee", "#c0392b"]).with_extremes(bad="#d9d9d9")
+    colors = {"not flagged": "#eeeeee", "flagged": "#c0392b", "unknown (no data)": "#8a8a8a"}
+    cmap = mcolors.ListedColormap(list(colors.values())).with_extremes(bad="#ffffff")
     for ax, (name, flagged) in zip(axes, flags.items(), strict=False):
-        ax.imshow(np.ma.masked_invalid(flagged), cmap=cmap, vmin=0, vmax=1, extent=grid.extent, origin="upper",
+        shown = np.where(np.isnan(flagged), 2.0, flagged)           # 0 not flagged, 1 flagged, 2 unknown
+        if inside is not None:
+            shown = np.where(inside, shown, np.nan)
+        ax.imshow(np.ma.masked_invalid(shown), cmap=cmap, vmin=-0.5, vmax=2.5, extent=grid.extent, origin="upper",
                   interpolation="nearest")
         ax.set_title(f"{name}\n{np.nanmean(flagged):.1%} of known cells flagged", fontsize=10)
         if boundary is not None:
             draw_boundary(ax, boundary)
         ax.tick_params(labelsize=8)
     fig.suptitle(title, fontsize=14, fontweight="bold")
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.legend(handles=[mpatches.Patch(facecolor=c, edgecolor="#999999", label=n) for n, c in colors.items()],
+               loc="lower center", ncol=3, fontsize=9, frameon=False)
+    fig.tight_layout(rect=(0, 0.03, 1, 0.95))
     if out_path is not None:
         fig.savefig(out_path, dpi=140)
     return fig
+
+
+def plot_space(space, grid: Grid, synthetic: bool = False, out_path: Path | None = None, boundary=None):
+    """The state of every cell, and the number of warnings on the cells in the opportunity space."""
+    import matplotlib.colors as mcolors
+    import matplotlib.patches as mpatches
+    import matplotlib.pyplot as plt
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5.6))
+    codes = sorted(sp.STATE)
+    ax1.imshow(space.state, cmap=mcolors.ListedColormap([SPACE_COLORS[c] for c in codes]), vmin=-0.5,
+               vmax=len(codes) - 0.5, extent=grid.extent, origin="upper", interpolation="nearest")
+    shown = [c for c in codes if (space.state == c).any() and c != sp.OUTSIDE_AOI]
+    ax1.legend(handles=[mpatches.Patch(facecolor=SPACE_COLORS[c], edgecolor="#999999", label=sp.STATE[c])
+                        for c in shown],
+               loc="upper center", bbox_to_anchor=(0.5, -0.08), fontsize=8, frameon=False, ncol=2)
+    kept = ", ".join(sp.class_name(c, space.k) for c in sorted(space.keep, reverse=True)) or "none"
+    ax1.set_title(f"Opportunity space (suitability classes kept: {kept})", fontsize=10)
+
+    n_warn = sum(r["action"] == "warn" for r in space.rules.values())
+    colors = {"not in the space": SPACE_COLORS[sp.OUT_SUITABILITY],
+              **dict(zip(["no warning", "1 warning", "2 warnings", "3 or more"], WARNING_COLORS, strict=True))}
+    count = np.where(space.inside, np.minimum(space.warnings, 3), -1).astype(float)
+    count[space.state == sp.OUTSIDE_AOI] = np.nan
+    ax2.imshow(np.ma.masked_invalid(count), extent=grid.extent, origin="upper", interpolation="nearest",
+               cmap=mcolors.ListedColormap(list(colors.values())).with_extremes(bad="#FFFFFF"), vmin=-1.5, vmax=3.5)
+    ax2.legend(handles=[mpatches.Patch(facecolor=c, edgecolor="#999999", label=n) for n, c in colors.items()],
+               loc="upper center", bbox_to_anchor=(0.5, -0.08), fontsize=8, frameon=False, ncol=5)
+    ax2.set_title(f"Warnings on the cells in the space ({n_warn} rule{'s' if n_warn != 1 else ''} set to warn)",
+                  fontsize=10)
+    for ax in (ax1, ax2):
+        if boundary is not None:
+            draw_boundary(ax, boundary)
+        ax.tick_params(labelsize=7)
+    fig.suptitle(_prefix(synthetic) + "Opportunity space: suitability classes kept, minus project-risk exclusions",
+                 fontsize=12, fontweight="bold")
+    fig.tight_layout()
+    return _save(fig, out_path)
