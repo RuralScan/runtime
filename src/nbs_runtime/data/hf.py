@@ -16,15 +16,17 @@ from __future__ import annotations
 import math
 import os
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from .. import per_pixel
 from ..grid import Grid
 
 DEFAULT_REPO = "dagudelo30/nbs-ruralscan-data"
+FILES_DIR = Path(__file__).resolve().parents[3] / "cache" / "files"      # whole files downloaded once
 HF_PREFIX = "hf://datasets/"
 REMOTE_PREFIXES = ("s3://", "gs://", "az://", "http://", "https://")
 
@@ -153,17 +155,22 @@ def check_access(repo: str = DEFAULT_REPO, rel: str = "raw/hwsd_v2/HWSD2.hdr", t
 
 # ------------------------------------------------------------------ rasters
 def read_raster_to_grid(source: str, grid: Grid, resampling: str = "average", scale: float = 1.0,
-                        nodata: Sequence[float] = ()) -> np.ndarray:
+                        nodata: Sequence[float] = (), settings: Mapping[str, Any] | None = None,
+                        blank: float | None = None) -> np.ndarray:
     """The values of a raster over the grid, as a (rows, columns) array with NaN where there is no data.
 
     Only the part of the raster under the grid is read. `average` is for continuous values (it averages the
     fine cells under each grid cell), `mode` and `nearest` keep whole class codes. `scale` multiplies the
     result once (for example 0.0001 for the aridity index).
+
+    `settings` (per_pixel.py) are applied to the raster's own pixels, which are then averaged.
+    `blank` is the value of the pixels the file marks as no data, when that means none of the thing measured.
     """
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.transform import Affine
-    from rasterio.warp import reproject
+    from rasterio.warp import reproject, transform_bounds
+    from rasterio.windows import Window, from_bounds
 
     method = Resampling[resampling]          # rasterio's names: average, mode, nearest, bilinear, max, ...
     minx, _, _, maxy = grid.bbox
@@ -182,6 +189,24 @@ def read_raster_to_grid(source: str, grid: Grid, resampling: str = "average", sc
     try:
         with rasterio.Env(**env), rasterio.open(source) as src:
             src_nodata = src.nodata
+            if settings or blank is not None:
+                crs = src.crs or "EPSG:4326"
+                # one pixel more on every side, so the cells at the edge see all the pixels they overlap
+                window = from_bounds(*transform_bounds("EPSG:4326", crs, *grid.bbox), src.transform)
+                window = Window(math.floor(window.col_off) - 1, math.floor(window.row_off) - 1,
+                                math.ceil(window.width) + 3, math.ceil(window.height) + 3)
+                fine = src.read(1, window=window, boundless=True, masked=True).astype(float)
+                fine = fine.filled(np.nan if blank is None else blank) * scale
+                for value in nodata:
+                    fine[np.isclose(fine, value * scale)] = np.nan
+                if settings:
+                    fine, method = per_pixel.on_array(fine, **settings), Resampling.average
+                reproject(
+                    source=fine, destination=dst,
+                    src_transform=src.window_transform(window), src_crs=crs, src_nodata=np.nan,
+                    dst_transform=dst_transform, dst_crs="EPSG:4326", dst_nodata=np.nan, resampling=method,
+                )
+                return dst.astype(float)
             reproject(
                 source=rasterio.band(src, 1), destination=dst, dst_transform=dst_transform, dst_crs="EPSG:4326",
                 src_crs=src.crs or "EPSG:4326", src_nodata=src_nodata, dst_nodata=np.nan, resampling=method,
@@ -263,6 +288,51 @@ def utm_epsg(lon: float, lat: float) -> int:
     return (32600 if lat >= 0 else 32700) + zone
 
 
+def _cell_centres_m(grid: Grid, epsg: int):
+    """The cell centres as points in a metric projection, row by row."""
+    import geopandas as gpd
+
+    lon, lat = grid.cell_centres()
+    xs, ys = np.meshgrid(lon, lat)
+    return gpd.GeoSeries(gpd.points_from_xy(xs.ravel(), ys.ravel()), crs="EPSG:4326").to_crs(epsg=epsg).values
+
+
+def _count_within_km(lon, lat, grid: Grid, radius_km: float) -> np.ndarray:
+    """How many of the points are within `radius_km` of each cell centre."""
+    import geopandas as gpd
+    from shapely.strtree import STRtree
+
+    minx, miny, maxx, maxy = grid.bbox
+    pad = radius_km / 100 + 0.1                                   # degrees, more than the radius anywhere
+    near = (lon >= minx - pad) & (lon <= maxx + pad) & (lat >= miny - pad) & (lat <= maxy + pad)
+    epsg = utm_epsg((minx + maxx) / 2, (miny + maxy) / 2)
+    points = gpd.GeoSeries(gpd.points_from_xy(lon[near], lat[near]), crs="EPSG:4326").to_crs(epsg=epsg)
+    cells, _ = STRtree(points.values).query(_cell_centres_m(grid, epsg), predicate="dwithin", distance=radius_km * 1000)
+    return np.bincount(cells, minlength=grid.width * grid.height).reshape(grid.shape).astype(float)
+
+
+def events_within_km(table: str, grid: Grid, radius_km: float, first_year: int, last_year: int) -> np.ndarray:
+    """Located events a year within `radius_km` of each cell centre, from a UCDP-style table.
+
+    Events placed only to a province or coarser (`where_prec` 4 and up) are left out: they sit on the
+    province's centre, not where they happened.
+    """
+    import pandas as pd
+
+    events = pd.read_csv(table, usecols=["year", "where_prec", "latitude", "longitude"])
+    events = events[events.year.between(first_year, last_year) & (events.where_prec <= 3)]
+    counts = _count_within_km(events.longitude.to_numpy(), events.latitude.to_numpy(), grid, radius_km)
+    return counts / (last_year - first_year + 1)
+
+
+def points_within_km(path: str, grid: Grid, radius_km: float) -> np.ndarray:
+    """How many mapped points (volcanoes, for example) are within `radius_km` of each cell centre."""
+    import geopandas as gpd
+
+    points = gpd.read_file(path).geometry
+    return _count_within_km(points.x.to_numpy(), points.y.to_numpy(), grid, radius_km)
+
+
 def road_distance_km(shapefile: Path | str, grid: Grid, pad_deg: float = 0.5,
                      fclasses: Sequence[str] | None = None) -> np.ndarray:
     """Distance from each cell centre to the nearest road line, in km, measured in a local metric projection.
@@ -271,7 +341,6 @@ def road_distance_km(shapefile: Path | str, grid: Grid, pad_deg: float = 0.5,
     `fclasses` keeps only some road classes (for example ["primary", "secondary"]); None keeps all.
     """
     import geopandas as gpd
-    import shapely
     from shapely.strtree import STRtree
 
     minx, miny, maxx, maxy = grid.bbox
@@ -282,9 +351,43 @@ def road_distance_km(shapefile: Path | str, grid: Grid, pad_deg: float = 0.5,
         raise ValueError(f"no road lines near this area in {shapefile}: check the file covers it")
     epsg = utm_epsg((minx + maxx) / 2, (miny + maxy) / 2)
     roads_m = roads.to_crs(epsg=epsg)
-    lon, lat = grid.cell_centres()
-    xs, ys = np.meshgrid(lon, lat)
-    pts = gpd.GeoSeries(gpd.points_from_xy(xs.ravel(), ys.ravel()), crs="EPSG:4326").to_crs(epsg=epsg)
     tree = STRtree(roads_m.geometry.values)
-    _, dist = tree.query_nearest(shapely.points(pts.x.values, pts.y.values), return_distance=True, all_matches=False)
+    _, dist = tree.query_nearest(_cell_centres_m(grid, epsg), return_distance=True, all_matches=False)
     return (np.asarray(dist, dtype=float) / 1000.0).reshape(grid.shape)
+
+
+def fetch_once(url: str, folder: Path | str = FILES_DIR) -> Path:
+    """Download a file the first time it is asked for, and return where it is kept (cache/files/)."""
+    import urllib.parse
+    import urllib.request
+
+    target = Path(folder) / Path(urllib.parse.unquote(urllib.parse.urlparse(url).path)).name
+    if not target.exists():
+        print(f"  downloading {target.name} into {target.parent} (once)")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp, _ = urllib.request.urlretrieve(url, target.with_name(target.name + ".tmp"))
+        Path(tmp).replace(target)                                # never leave a half-written file
+    return target
+
+
+def area_values_to_grid(polygons: Path | str, key: str, values: Mapping[str, float], grid: Grid,
+                        layer: str | None = None) -> tuple[np.ndarray, int]:
+    """Each cell gets the value of the area that holds its centre, and how many areas had a value.
+
+    `polygons` is a vector file (a ZIP with a shapefile works), `key` the field that names each area and
+    `values` {area name: value}. A cell outside every area, or in an area without a value, stays NaN: it is
+    never filled from a neighbour.
+    """
+    import geopandas as gpd
+    from rasterio.features import rasterize
+    from rasterio.transform import Affine
+
+    if str(polygons).lower().endswith(".zip"):                   # said outright: GDAL only guesses a lower-case .zip
+        polygons = "/vsizip/" + Path(polygons).as_posix()
+    areas = gpd.read_file(polygons, layer=layer, bbox=tuple(grid.bbox), columns=[key])
+    areas = areas[areas[key].isin(values) & ~areas.geometry.isna()]
+    out = np.full(grid.shape, np.nan)                            # float64: a value on a class limit must stay on it
+    if len(areas):
+        rasterize(((geometry, float(values[name])) for geometry, name in zip(areas.geometry, areas[key], strict=True)),
+                  out=out, transform=Affine(*grid.crs_transform))
+    return out, len(areas)

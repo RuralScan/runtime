@@ -2,23 +2,24 @@
 
 What a variable is called and where it comes from (its label, dataset, band, unit and unit conversion) is in
 `config/variables.toml`, so the data behind a variable can be swapped without touching code. How it looks
-(group, colours, plausible range) is in `DISPLAY` below. Groups follow how CIAT organises the variables (its `group_id`), collected under four
-headings that read naturally in a notebook.
+(group, colours, plausible range) is in `DISPLAY` below, under four headings that read naturally in a notebook.
 
-The role a variable plays in CIAT's package (a score, a gate, a mask, an operational scenario) is NOT written
-here: it is read from the pinned package at run time (`contract_roles`), because those roles change when
-CIAT publishes a new version.
+A curve from the evidence repository (evidence/t4/curves/<nbs>/<family>/<variable>.json, see
+config/evidence.toml) is matched to its data by the variable id: every variable a run uses needs an entry in
+config/variables.toml. The role a variable plays in the index (limiting or modulating) is NOT written here:
+it is in config/roles.toml.
 """
 from __future__ import annotations
 
 import tomllib
-from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-GROUPS = ("Climate variables", "Soil", "Terrain and land", "Project risk")
+from . import units
+
+GROUPS = ("Climate variables", "Soil", "Terrain and land", "Project risk", "Opportunity space")
 
 # where a variable is read from
 GEE = "gee"      # an Earth Engine asset
@@ -31,6 +32,9 @@ LAND_COVER_LABELS = {
     60: "Bare / sparse vegetation", 70: "Snow and ice", 80: "Permanent water",
     90: "Herbaceous wetland", 95: "Mangroves", 100: "Moss and lichen",
 }
+LANDSLIDE_LABELS = {1: "Very low", 2: "Low", 3: "Medium", 4: "High"}
+WATER_STRESS_LABELS = {-1: "Arid and low water use", 0: "Low", 1: "Low to medium", 2: "Medium to high",
+                       3: "High", 4: "Extremely high"}
 DRAINAGE_LABELS = {
     1: "E: excessively drained", 2: "SE: somewhat excessively", 3: "W: well drained",
     4: "MW: moderately well", 5: "I: imperfectly drained", 6: "P: poorly drained", 7: "VP: very poorly drained",
@@ -107,6 +111,12 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "plausible": (0.0, 90.0),
         "cost": "slow",
     },
+    "elevation": {
+        "group": "Terrain and land",
+        "subgroup": "Topography",
+        "cmap": "terrain",
+        "plausible": (-450.0, 9000.0),
+    },
     "land_cover": {
         "group": "Terrain and land",
         "subgroup": "Land cover and vegetation",
@@ -121,6 +131,12 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "Greens",
         "plausible": (0.0, 100.0),
         "cost": "slow",
+    },
+    "ndvi": {
+        "group": "Terrain and land",
+        "subgroup": "Land cover and vegetation",
+        "cmap": "YlGn",
+        "plausible": (-1.0, 1.0),
     },
     "accessibility_travel_time": {
         "group": "Project risk",
@@ -146,6 +162,82 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "Purples",
         "plausible": (0.0, 1.0),
         "cost": "slow",
+    },
+    "conflict_fragility_index": {
+        "group": "Project risk",
+        "subgroup": "Security",
+        "cmap": "Reds",
+        "plausible": (0.0, 1000.0),
+    },
+    "flood_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "Blues",
+        "plausible": (0.0, 50.0),
+    },
+    "coastal_flood_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "Blues",
+        "plausible": (0.0, 20.0),
+    },
+    "fire_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "YlOrRd",
+        "plausible": (0.0, 1.0),
+    },
+    "wind_cyclone_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "PuRd",
+        "plausible": (0.0, 100.0),
+    },
+    "heat_stress_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "OrRd",
+        "plausible": (0.0, 366.0),
+    },
+    "drought_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "YlOrBr_r",
+        "plausible": (0.0, 1.0),
+    },
+    "volcano_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "Oranges",
+        "plausible": (0.0, 50.0),
+    },
+    "landslide_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "YlOrBr",
+        "kind": "categorical",
+        "plausible": (1.0, 4.0),
+        "class_labels": LANDSLIDE_LABELS,
+    },
+    "flood_hazard_land": {
+        "group": "Opportunity space",
+        "subgroup": "Hazards",
+        "cmap": "Blues",
+        "plausible": (0.0, 50.0),
+    },
+    "rural_poverty": {
+        "group": "Opportunity space",
+        "subgroup": "People",
+        "cmap": "YlOrRd",
+        "plausible": (0.0, 100.0),
+    },
+    "water_stress": {
+        "group": "Opportunity space",
+        "subgroup": "Water",
+        "cmap": "YlGnBu",
+        "kind": "categorical",
+        "plausible": (-1.0, 4.0),
+        "class_labels": WATER_STRESS_LABELS,
     },
 }
 
@@ -191,40 +283,9 @@ def select(groups: tuple[str, ...] | list[str] | None = None, skip: tuple[str, .
     return chosen if include_slow else [v for v in chosen if v.cost != "slow"]
 
 
-def contract_roles(pkg) -> dict[str, list[str]]:
-    """The role(s) each variable has in the pinned CIAT package, read at run time (never copied here)."""
-    roles: dict[str, set[str]] = defaultdict(set)
-    for row in pkg.rows.values():
-        roles[row["variable"]].add(row["role"])
-    return {k: sorted(v) for k, v in roles.items()}
+def same_unit(a: str, b: str) -> bool:
+    """Whether a curve's unit and a catalog unit mean the same thing (a few common spellings accepted).
 
-
-def policy_variables(pkg, policy_id: str) -> set[str]:
-    """The variables the approved policy actually uses: its scored criteria and its gates."""
-    pol = pkg.policy(policy_id)
-    ids = [c.rule_id for c in pol.criteria] + list(pol.gate_rule_ids)
-    return {pkg.rows[i]["variable"] for i in ids}
-
-
-ROLE_TEXT = {
-    "suitability_score": "scores the index",
-    "eligibility_gate": "host gate",
-    "hard_exclusion": "legal mask",
-    "operational_scenario": "operational (project risk)",
-    "reference_only": "evidence only",
-}
-
-
-def role_text(var_id: str, roles: Mapping[str, list[str]], policy_vars: set[str] | None = None) -> str:
-    """What a variable does in CIAT's package. With `policy_vars`, a score that the approved policy does not use
-    is said so, instead of being called a score of the index."""
-    if var_id not in roles:
-        return "not in the package"
-    parts = []
-    for r in roles[var_id]:
-        if r == "suitability_score" and policy_vars is not None:
-            parts.append("scores the index (first-pass policy)" if var_id in policy_vars
-                         else "a score in the package, not in the first-pass policy")
-        else:
-            parts.append(ROLE_TEXT.get(r, r))
-    return ", ".join(parts)
+    Units that differ but convert exactly (slope degrees -> percent) are handled in units.py.
+    """
+    return units.same(a, b)

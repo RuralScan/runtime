@@ -5,16 +5,18 @@ read. Made-up arrays exist only for offline tests and are labelled as synthetic 
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+import csv
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
+from .. import per_pixel
 from ..grid import Grid
 from ..rasters import TOPSOIL_LAYERS, WORLDCOVER_CODES, thickness_weighted
 from ..variables import FILE, GEE, VarSpec
-from . import gee, hf
+from . import gee, hf, zarr_store
 from .cache import LayerCache
 from .synthetic import synthetic_variable
 
@@ -52,16 +54,19 @@ def _kw(ctx: LoadContext) -> dict:
     return {"verbose": ctx.verbose, "max_input_pixels": ctx.max_input_pixels, "workers": ctx.workers}
 
 
-def _file(spec: VarSpec, ctx: LoadContext) -> VariableData:
+def _file(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> VariableData:
     """A raster file, read onto the grid and converted to its unit."""
     src, origin = hf.raster_source(spec.path, ctx.order, ctx.local_roots, ctx.hf_mode)
-    return VariableData(spec, hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale), origin)
+    values = hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale,
+                                    nodata=spec.params.get("nodata", ()), settings=settings,
+                                    blank=spec.params.get("blank"))
+    return VariableData(spec, values, origin)
 
 
-def _gee(spec: VarSpec, ctx: LoadContext) -> VariableData:
-    """A single Earth Engine image, cached under its id, asset and parameters."""
-    name = "_".join([spec.id, _slug(spec.path), *(str(v or "latest") for v in spec.params.values())])
-    fetch = lambda: {"v": gee.load_gee_image(spec, ctx.grid, **_kw(ctx))}
+def _gee(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> VariableData:
+    """A single Earth Engine image, cached under its id, asset, parameters and settings."""
+    name = _cache_name(spec, per_pixel.name(**settings) if settings else "")
+    fetch = lambda: {"v": gee.load_gee_image(spec, ctx.grid, settings=settings, **_kw(ctx))}
     return VariableData(spec, gee.cached_arrays(ctx.cache, name, fetch, ctx.verbose)["v"], _gee_origin(ctx))
 
 
@@ -114,28 +119,84 @@ def _distance_to_lines(spec: VarSpec, ctx: LoadContext) -> VariableData:
     return VariableData(spec, hf.road_distance_km(shp, ctx.grid), origin)
 
 
-def _slug(text: str) -> str:
-    return "".join(c if c.isalnum() else "_" for c in text)[-40:]
+def _events_within(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    p = spec.params
+    values = hf.events_within_km(spec.path, ctx.grid, p["radius_km"], p["first_year"], p["last_year"])
+    return VariableData(spec, values, "remote")
+
+
+def _points_within(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    return VariableData(spec, hf.points_within_km(spec.path, ctx.grid, spec.params["radius_km"]), "remote")
+
+
+def _area_values(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    """Areas that each have one value in a table: every cell gets the value of the area at its centre."""
+    p = spec.params
+    table = gee.REPO_ROOT / p["values"]
+    if not table.exists():
+        raise FileNotFoundError(f"{p['values']} is missing: run `uv run python scripts/pull_method.py`")
+    with open(table, newline="", encoding="utf-8") as f:
+        values = {row["area_id"]: float(row["value"]) for row in csv.DictReader(f)}
+    remote = spec.path.startswith(hf.REMOTE_PREFIXES)
+    polygons = hf.fetch_once(spec.path) if remote else spec.path
+    on_grid, matched = hf.area_values_to_grid(polygons, p["key"], values, ctx.grid, p.get("layer"))
+    return VariableData(spec, on_grid * spec.scale, "remote (cache/files)" if remote else "local",
+                        [f"{matched} areas with a value over this grid"])
+
+
+def _zarr(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    name = _cache_name(spec)
+    fetch = lambda: {"v": zarr_store.STEPS[spec.derive](spec, ctx.grid)}
+    got = gee.cached_arrays(ctx.cache, name, fetch, ctx.verbose)
+    return VariableData(spec, got["v"], "remote (cache)" if ctx.cache is not None else "remote")
+
+
+def _cache_name(spec: VarSpec, extra: str = "") -> str:
+    """A name for a cached layer that changes whenever its data or its settings do."""
+    parts = [spec.id, spec.band or "", *(str(v or "latest") for v in spec.params.values()), extra, spec.path]
+    return "".join(c if c.isalnum() or c in ".-" else "_" for c in "_".join(parts))[-120:]
 
 
 # A step named here replaces the plain read; any other derive value is an image step in gee.IMAGE_STEPS.
 _STEPS = {
     "slope": _slope, "soilgrids_0_30": _soilgrids_0_30, "class_shares": _class_shares,
     "hwsd_drainage": _hwsd_drainage, "distance_to_lines": _distance_to_lines,
+    "events_within": _events_within, "points_within": _points_within, "area_values": _area_values,
+    **dict.fromkeys(zarr_store.STEPS, _zarr),
 }
 _SOURCES = {FILE: _file, GEE: _gee}
 STEP_NAMES = {*_STEPS, *gee.IMAGE_STEPS}        # includes None: read the source as it is
 
 
-def load_variable(spec: VarSpec, ctx: LoadContext) -> VariableData:
-    """Load one variable. Returns the values and where they came from, or the reason it could not be loaded."""
+def keeps_its_pixels(spec: VarSpec) -> bool:
+    """Whether limits can be applied to the variable's own pixels: an Earth Engine image, or a raster read as it is."""
+    return (spec.source == GEE and spec.derive in gee.IMAGE_STEPS) or (spec.source == FILE and spec.derive is None)
+
+
+def load_variable(spec: VarSpec, ctx: LoadContext, *, above: float | None = None, below: float | None = None,
+                  curve: Mapping | None = None) -> VariableData:
+    """Load one variable. Returns the values and where they came from, or the reason it could not be loaded.
+
+    `above`, `below` and `curve`: see per_pixel.py. A variable worked out on the grid has no pixels of its
+    own left, so they are applied to its grid cells and a note says so.
+    """
+    settings = {k: v for k, v in (("above", above), ("below", below), ("curve", curve)) if v is not None}
     if ctx.synthetic:
         values = synthetic_variable(spec, ctx.grid, ctx.seed)
+        if settings:
+            values = per_pixel.on_array(values, **settings)
         return VariableData(spec, values, "synthetic", ["SYNTHETIC: a pipeline test, not real data"], synthetic=True)
     try:
         if spec.derive not in STEP_NAMES:      # a misspelt step must not fall back to a plain read
             raise ValueError(f"unknown derive step {spec.derive!r}; the steps are {', '.join(sorted(STEP_NAMES - {None}))}")
-        data = _STEPS.get(spec.derive, _SOURCES[spec.source])(spec, ctx)
+        if not settings:
+            data = _STEPS.get(spec.derive, _SOURCES[spec.source])(spec, ctx)
+        elif keeps_its_pixels(spec):
+            data = _SOURCES[spec.source](spec, ctx, settings)
+        else:
+            data = _STEPS[spec.derive](spec, ctx)
+            data.values = per_pixel.on_array(data.values, **settings)
+            data.notes.append("the limits or curve were applied to grid cells, not to the data's own pixels")
     except Exception as exc:        # noqa: BLE001
         # Earth Engine raises its own exception types (not OSError or ValueError), and a failure of one variable
         # must be reported with its reason, not stop the notebook. Ctrl-C is not an Exception and still stops it.

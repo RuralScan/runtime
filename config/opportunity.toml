@@ -1,0 +1,150 @@
+# The nine variables that describe the opportunity space, and how each is put into four classes:
+# none or very little, low, medium, high. A place with no data is "not assessed", never "none".
+#
+# The meaning of the classes is agreed in RuralScan/method (priority/visual-scope.md, read at the commit of
+# config/method.toml). `status` and `decision` say where each rule stands and where it is recorded. Every
+# rule is still marked "not ready for the runtime" there, so results are provisional.
+#
+#   label        the name shown for the variable.
+#   measure      what is measured, in plain words.
+#   unit         the unit of the limits, shown next to them in tables.
+#   layer        the layer of config/variables.toml that holds the measure. "" = no data connected yet;
+#                `missing` then says why, and the variable is "not assessed" everywhere.
+#   low, medium, high
+#                a limit, written as "> 5" or ">= 5": the value from which a place is at least in that
+#                class. Or a list of codes, for a layer that holds categories ([3, 4]); `none` is then a
+#                list too.
+#   below_low    what a value under the `low` limit is: "none" (none or very little) or "not assessed".
+#   by           when the limits depend on the country: "income_group" reads the World Bank income group
+#                of the run's country, and the limits are written once per group.
+#   min_share    the part of a cell that must be assessed for the cell to get a class (default 0.5). The
+#                class of a cell is the most common class in its assessed part.
+#   rule         for a variable built from two measures: the rule in words, until its data is connected.
+
+[drought_hazard]
+label = "Drought"
+measure = "Share of the years 1984-2025 in which more than 30 % of the cropland (or grassland) of the area was under drought stress in the main season"
+unit = "% of the years"
+layer = ""
+missing = "The FAO Agricultural Stress Index is not connected yet: FAO serves one image per year, and no loader reads them."
+low = "> 0"
+medium = "> 10"
+high = "> 20"
+below_low = "none"
+status = "approved 6 December 2026"
+decision = "priority/research/2026-12-06-agricultural-drought-frequency.md"
+
+# The flood map of the project-risk rule, without permanent water and the depths its producer flags. It
+# reads 0 m where the model has no flood, so the part of a cell under 0.09 m is "dry or not modelled": it
+# is left not assessed, as the decision asks.
+[flood_hazard]
+label = "Flooding"
+measure = "Depth of a 1-in-20-year river flood"
+unit = "m"
+layer = "flood_hazard_land"
+low = ">= 0.09"
+medium = ">= 1"
+high = ">= 3"
+below_low = "not assessed"
+min_share = 0.1
+status = "approved 8 December 2026"
+decision = "priority/research/2026-11-25-flood-hazard-classes.md"
+note = "Dry land cannot be confirmed with this map, so no cell is ever 'none': a cell is not assessed unless at least a tenth of it floods."
+
+[soil_erosion_risk]
+label = "Soil erosion"
+measure = "Soil lost to water erosion, modelled, in tonnes per hectare a year"
+unit = "t/ha a year"
+layer = ""
+missing = "The GloSEM soil-loss raster is not connected yet: it is downloaded by hand from the European Soil Data Centre."
+low = "> 1"
+medium = "> 3"
+high = "> 5"
+below_low = "none"
+status = "approved 25 November 2026"
+decision = "priority/research/2026-11-25-soil-erosion-global-classes.md"
+
+[heat_stress_hazard]
+label = "Heat stress"
+measure = "Days a year with a maximum temperature over 35 °C, average of 1991-2020"
+unit = "days a year"
+layer = "heat_stress_hazard"
+low = "> 0"
+medium = ">= 14"
+high = ">= 28"
+below_low = "none"
+status = "approved 8 December 2026 in method pull request #155, which is not in main yet"
+decision = "priority/research/2026-12-05-rural-heat-evidence.md"
+note = "A day without data counts as not hot, so 'none' is not yet checked against a complete record."
+
+# The limits are terciles of the survey areas of each income group, so a class compares an area with
+# others in countries of similar income. There is no "none": every area with a value is at least low.
+[rural_poverty]
+label = "Rural poverty"
+measure = "People living on less than $3 a day (2021 PPP), % of the population of each survey area"
+unit = "%"
+layer = "rural_poverty"
+by = "income_group"
+below_low = "not assessed"
+status = "approved as provisional defaults, 2 December 2026"
+decision = "priority/classifications/rules.csv (poverty_wb_lic, poverty_wb_lmc, poverty_wb_umc)"
+note = "The values cover everyone in the area, not rural households only. For Haiti they come from a 2012 survey lined up to 2024."
+
+[rural_poverty.income_group.LIC]
+low = ">= 0"
+medium = "> 40.86"
+high = "> 67.17333333333333"
+
+[rural_poverty.income_group.LMC]
+low = ">= 0"
+medium = "> 5.916666666666663"
+high = "> 39.486666666666665"
+
+[rural_poverty.income_group.UMC]
+low = ">= 0"
+medium = "> 0.22"
+high = "> 4.2700000000000005"
+
+[food_insecurity]
+label = "Food insecurity"
+measure = "IPC acute food insecurity phase of the area"
+layer = ""
+missing = "No IPC layer is connected: the phase map of Haiti has incomplete area outlines."
+none = [1]
+low = [2]
+medium = [3]
+high = [4, 5]
+status = "approved for acute assessments, 27 November 2026"
+decision = "priority/research/2026-11-27-food-insecurity-approved.md"
+note = "A phase 5 (famine) area must keep its own flag next to the class."
+
+[biodiversity_priority]
+label = "Biodiversity priority"
+measure = "Loss of biodiversity intactness, and distance to a Key Biodiversity Area"
+layer = ""
+missing = "The Key Biodiversity Area outlines are not available to the project yet, and the rule needs both measures."
+rule = "The higher of two classes. Intactness lost (100 - BII): up to 10 % none, over 10 % low, over 20 % medium, over 40 % high. Key Biodiversity Area: more than 5 km away none, 1.5 to 5 km low, closer than 1.5 km medium, inside high."
+status = "approved 26 November 2026"
+decision = "priority/conservation/README.md"
+
+[carbon_sequestration_potential]
+label = "Carbon loss"
+measure = "Carbon lost from the soil (0-30 cm, 2000-2005 to 2020-2022) and from woody plants (2010-2020), in tonnes of carbon per hectare"
+layer = ""
+missing = "The soil and woody layers are not connected yet, and how the two combine into one class is not decided."
+rule = "Soil: over 0 low, over 1.2 medium, over 3.6 high. Woody plants: over 0 low, over 1.41 medium, over 5.17 high. No loss is not assessed: there is no 'none' class."
+status = "soil and woody classes approved 4 December 2026; their combination is still a proposal"
+decision = "priority/research/2026-12-03-soil-carbon-classification-calibration.md and 2026-12-04-woody-carbon-numerical-calibration.md"
+
+# Codes of the Aqueduct category: -1 arid and low water use, 0 low, 1 low to medium, 2 medium to high,
+# 3 high, 4 extremely high. Any other code is not assessed.
+[water_stress]
+label = "Water stress"
+measure = "Aqueduct 4.0 baseline water stress category of the sub-basin"
+layer = "water_stress"
+none = [0]
+low = [1]
+medium = [2]
+high = [3, 4, -1]
+status = "approved 25 November 2026"
+decision = "priority/research/2026-11-25-water-stress-four-classes.md"

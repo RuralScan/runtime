@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nbs-ruralscan-runtime"
 version = "0.0.1"
-description = "Runtime for NbS Rural Scan: reads CIAT's generated T4 developer package and runs the pipeline."
+description = "Runtime for NbS Rural Scan: applies the evidence skill's recipes to spatial data (suitability, approach 3)."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []                      # core logic is pure Python on purpose
@@ -13,10 +13,12 @@ dependencies = []                      # core logic is pure Python on purpose
 [project.optional-dependencies]
 geo = ["numpy", "rasterio", "geopandas", "shapely", "pyproj", "pyarrow"]
 gee = ["earthengine-api", "xee", "xarray"]
+zarr = ["xarray", "zarr", "fsspec", "aiohttp", "rasterio"]
 hf  = ["huggingface_hub"]
 viz = ["matplotlib"]
+panel = ["matplotlib", "ipywidgets"]   # the interactive panel of the guide notebook
 
-audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray"]
+audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray", "zarr", "fsspec", "aiohttp", "ipywidgets"]
 
 [dependency-groups]
 dev = ["pytest", "ruff", "ty", "numpy", "ipykernel"]
@@ -24,6 +26,9 @@ dev = ["pytest", "ruff", "ty", "numpy", "ipykernel"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+nbs_runtime = ["priority_contract.json", "priority_pin.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

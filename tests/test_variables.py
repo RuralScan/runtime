@@ -1,16 +1,17 @@
 
 import pytest
 
+from conftest import requires_evidence
+from nbs_runtime import units
 from nbs_runtime import variables as V
+from nbs_runtime.recipes import discover, load_recipe, load_roles
 
 HF = "hf://datasets/dagudelo30/nbs-ruralscan-data/"   # the dataset the default config reads its files from
-
-POLICY = "planted_terrain_soil_v1"
 
 
 def test_every_variable_has_one_id_one_group_and_one_subgroup():
     ids = [v.id for v in V.CATALOG]
-    assert len(ids) == len(set(ids)) == 13
+    assert len(ids) == len(set(ids)) == 27
     assert {v.group for v in V.CATALOG} == set(V.GROUPS)
     tree = V.by_group()
     assert list(tree) == list(V.GROUPS)
@@ -24,19 +25,12 @@ def test_the_groups_follow_the_ones_you_asked_for():
     assert {v.id for subs in tree["Climate variables"].values() for v in subs} == {
         "annual_precipitation", "mean_annual_temperature", "aridity_index"}
     assert {v.id for subs in tree["Project risk"].values() for v in subs} == {
-        "accessibility_travel_time", "distance_to_road", "electrification_index", "protected_area_status"}
-
-
-def test_hugging_face_paths_match_the_layout_of_the_dataset():
-    rels = {v.id: v.path.removeprefix(HF) for v in V.CATALOG if v.source == V.FILE}
-    assert rels == {
-        "annual_precipitation": "raw/worldclim_v2_bioclim_precip/wc2.1_30s_bio_12.tif",
-        "mean_annual_temperature": "raw/worldclim_v2_bioclim_temp/wc2.1_30s_bio_1.tif",
-        "aridity_index": "raw/global_aridity_index_v3/ai_v31_yr.tif",
-        "soil_drainage": "raw/hwsd_v2/HWSD2.bil",
-        "distance_to_road": "raw/osm_road_network/gis_osm_roads_free_1.shp",
-    }
-    assert V.BY_ID["soil_drainage"].params["sqlite"] == HF + "raw/hwsd_v2/HWSD2.sqlite"
+        "accessibility_travel_time", "distance_to_road", "electrification_index", "protected_area_status",
+        "flood_hazard", "coastal_flood_hazard", "fire_hazard", "landslide_hazard",
+        "wind_cyclone_hazard", "heat_stress_hazard", "conflict_fragility_index",
+        "volcano_hazard", "drought_hazard"}
+    assert {v.id for subs in tree["Opportunity space"].values() for v in subs} == {
+        "flood_hazard_land", "rural_poverty", "water_stress"}
 
 
 def test_scale_factors_and_labels():
@@ -55,23 +49,25 @@ def test_select_by_group_skip_and_cost():
     assert [v.id for v in V.select(["Soil"], skip=["soil_ph"])] == ["soil_organic_carbon", "soil_drainage"]
 
 
-def test_roles_come_from_the_pinned_package_not_from_the_catalog(pkg):
-    roles = V.contract_roles(pkg)
-    assert roles["slope"] == ["suitability_score"]
-    assert roles["land_cover"] == ["eligibility_gate"]
-    assert roles["protected_area_status"] == ["hard_exclusion"]
-    assert V.role_text("slope", roles) == "scores the index"
-    assert V.role_text("aridity_index", roles) == "not in the package"
-    assert "operational" in V.role_text("accessibility_travel_time", roles)
+def test_terrain_and_vegetation_variables_of_the_recipes():
+    assert V.BY_ID["elevation"].path == V.BY_ID["slope"].path           # one asset, two variables
+    ndvi = V.BY_ID["ndvi"]
+    assert ndvi.scale == 0.0001 and ndvi.derive == "annual_median" and ndvi.params["year"]
 
 
-def test_a_score_the_policy_does_not_use_is_not_called_a_score_of_the_index(pkg):
-    roles = V.contract_roles(pkg)
-    used = V.policy_variables(pkg, POLICY)
-    assert used == {"slope", "soil_organic_carbon", "soil_ph", "land_cover", "protected_area_status"}
-    assert V.role_text("slope", roles, used) == "scores the index (first-pass policy)"
-    assert V.role_text("annual_precipitation", roles, used) == "a score in the package, not in the first-pass policy"
-    assert V.role_text("land_cover", roles, used) == "host gate"
+@requires_evidence
+def test_every_curve_with_a_role_has_data_in_a_unit_that_converts_to_it():
+    roles = load_roles("agroforestry")
+    for files in discover().values():
+        for path in files:
+            r = load_recipe(path)
+            if r.variable not in roles:
+                continue                              # left out of the run, with a warning
+            assert r.variable in V.BY_ID, f"{path}: no table in config/variables.toml"
+            data_unit = V.BY_ID[r.variable].unit
+            if path.stem.endswith("__degrees") or units.converter(data_unit, r.unit):
+                continue
+            pytest.fail(f"{path}: curve in {r.unit!r}, data in {data_unit!r}, no conversion")
 
 
 def test_a_variable_needs_only_a_source_line_in_the_config(tmp_path):

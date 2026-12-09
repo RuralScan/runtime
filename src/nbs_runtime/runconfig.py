@@ -1,8 +1,7 @@
 """Run configuration: everything a person decides before a run, in one place.
 
-A run is defined by a TOML file, or by a dict (the notebook's first cell). Unknown keys are an
-error, so a typo cannot silently fall back to a default. Empty decisions stay empty: the plan
-reports them as holds instead of guessing.
+A run is defined by a TOML file (config/runs/), optionally overridden by a dict (the notebook's
+parameters cell). Unknown keys are an error, so a typo cannot silently fall back to a default.
 """
 from __future__ import annotations
 
@@ -14,55 +13,72 @@ from pathlib import Path
 from typing import Any
 
 from .aoi import AOI
+from .curves import OUTSIDE
+from .project_risk import ACTIONS
+from .rasters import WORLDCOVER_CODES
+from .suitability import WEIGHT_MODES
 
-SCALE_MODES = ("independent", "shared")
-RUN_MODES = ("policy", "exploratory")
+ELIGIBILITY_MODES = ("apply", "skip")
+FILE_ORDER = ("local", "hf")
+HF_MODES = ("stream", "download")
 
 
 @dataclass(frozen=True)
 class RunSpec:
-    nbs_id: str = "agroforestry"
-    system: str = "planted_silvoarable"
-    policy_id: str = "planted_terrain_soil_v1"
-    mode: str = "exploratory"       # "policy" needs every decision recorded; "exploratory" does not
+    nbs: str = "agroforestry"            # folder under evidence/t4/curves
+    family: str = "cross_family"         # folder under evidence/t4/curves/<nbs>
+    weights: str = "recipe"              # "recipe" (curve weights renormalised), "equal" or "critic" (from the data)
+    outside: str = "evidence"            # beyond the nodes: "evidence" (valid_range rule), "unknown" or "clamp"
 
 
 @dataclass(frozen=True)
 class GridSpec:
-    resolution_m: int = 250
-    scenario: str = "baseline"
+    resolution_m: int = 1000
 
 
 @dataclass(frozen=True)
-class TargetSpec:
-    country: str = ""
-    applicability_decision: str = ""
+class EligibilitySpec:
+    mode: str = "apply"                  # "apply" reads land cover; "skip" treats every cell as eligible
+    classes: tuple[int, ...] = (20, 30, 40)  # ESA WorldCover classes where the NbS can be implemented
+    min_share: float = 0.5               # a cell is eligible when at least this share of it is in `classes`
 
 
 @dataclass(frozen=True)
-class SoilSpec:
-    input_proposal: str = "planted_topsoil_0_30_v1"
-    adopted: bool = False
-    decision_reference: str = ""
+class SpaceSpec:
+    n_classes: int = 4                   # suitability classes above score 0: low, moderate, high, very high
+    keep: tuple[int, ...] = (3, 4)       # the classes that form the opportunity space; 1 is the lowest
+    edges: tuple[float, ...] = ()        # fixed class limits (n_classes + 1 scores); empty = quantiles of the area
 
 
 @dataclass(frozen=True)
-class MaskSpec:
-    legal_mask_spec: str = ""
+class ProjectRiskSpec:
+    # variable -> "exclude" | "warn" | "ignore", in place of the action in config/project_risk.toml
+    actions: dict[str, str] = field(default_factory=dict, hash=False)
 
 
 @dataclass(frozen=True)
-class SimulationSpec:
-    n_draws: int = 5000
-    seed: int = 20261103
-    scale_mode: str = "independent"
-    prior: str = "uniform"
-    weight_concentration: float = 0.0   # 0 keeps the policy weights fixed
+class OpportunitySpec:
+    country: str = ""                    # ISO3 code, for limits that depend on the country. An admin AOI says it itself
+
+
+@dataclass(frozen=True)
+class PrioritySpec:
+    # opportunity variable -> weight; empty = every variable assessed on most of the space counts the same
+    weights: dict[str, float] = field(default_factory=dict, hash=False)
+    threshold: float = 0.66              # a cell of the space is a hotspot when its priority (0 to 1) reaches this
+
+
+@dataclass(frozen=True)
+class SensitivitySpec:
+    n_draws: int = 300                   # Dirichlet draws of the modulating weights
+    concentration: float = 50.0          # larger keeps the draws closer to the weights used
+    seed: int = 20261124
 
 
 @dataclass(frozen=True)
 class DataSpec:
-    order: tuple[str, ...] = ("local", "hf", "gee")
+    order: tuple[str, ...] = ("local", "hf")    # where a dataset file is looked for, in this order
+    hf_mode: str = "stream"                     # "stream" reads only the window; "download" whole files
 
 
 @dataclass(frozen=True)
@@ -70,11 +86,12 @@ class RunConfig:
     run: RunSpec = field(default_factory=RunSpec)
     aoi: AOI = field(default_factory=AOI)
     grid: GridSpec = field(default_factory=GridSpec)
-    target: TargetSpec = field(default_factory=TargetSpec)
-    soil: SoilSpec = field(default_factory=SoilSpec)
-    masks: MaskSpec = field(default_factory=MaskSpec)
-    host_inputs: dict[str, str] = field(default_factory=dict)
-    simulation: SimulationSpec = field(default_factory=SimulationSpec)
+    eligibility: EligibilitySpec = field(default_factory=EligibilitySpec)
+    space: SpaceSpec = field(default_factory=SpaceSpec)
+    project_risk: ProjectRiskSpec = field(default_factory=ProjectRiskSpec)
+    opportunity: OpportunitySpec = field(default_factory=OpportunitySpec)
+    priority: PrioritySpec = field(default_factory=PrioritySpec)
+    sensitivity: SensitivitySpec = field(default_factory=SensitivitySpec)
     data: DataSpec = field(default_factory=DataSpec)
 
     # ---- construction ----
@@ -85,12 +102,23 @@ class RunConfig:
         if unknown:
             raise ValueError(f"unknown config section(s): {sorted(unknown)}")
         kw: dict[str, Any] = {}
-        for name, sub in (
-            ("run", RunSpec), ("grid", GridSpec), ("target", TargetSpec), ("soil", SoilSpec),
-            ("masks", MaskSpec), ("simulation", SimulationSpec),
-        ):
+        for name, sub in (("run", RunSpec), ("grid", GridSpec), ("sensitivity", SensitivitySpec),
+                          ("project_risk", ProjectRiskSpec), ("opportunity", OpportunitySpec),
+                          ("priority", PrioritySpec)):
             if name in d:
                 kw[name] = _build(sub, d[name], name)
+        if "space" in d:
+            space = dict(d["space"])
+            if "keep" in space:
+                space["keep"] = tuple(int(c) for c in space["keep"])
+            if "edges" in space:
+                space["edges"] = tuple(float(e) for e in space["edges"])
+            kw["space"] = _build(SpaceSpec, space, "space")
+        if "eligibility" in d:
+            e = dict(d["eligibility"])
+            if "classes" in e:
+                e["classes"] = tuple(int(c) for c in e["classes"])
+            kw["eligibility"] = _build(EligibilitySpec, e, "eligibility")
         if "data" in d:
             data = dict(d["data"])
             if "order" in data:
@@ -103,8 +131,6 @@ class RunConfig:
             if "notes" in aoi:
                 aoi["notes"] = tuple(aoi["notes"])
             kw["aoi"] = _build(AOI, aoi, "aoi")
-        if "host_inputs" in d:
-            kw["host_inputs"] = {str(k): str(v) for k, v in d["host_inputs"].items()}
         return cls(**kw)
 
     @classmethod
@@ -112,11 +138,18 @@ class RunConfig:
         raw = tomllib.loads(Path(path).read_text(encoding="utf-8"))
         return cls.from_dict(_merge(raw, overrides or {}))
 
+    def country(self) -> str:
+        """The country of the run (ISO3): that of an official boundary, else the one under [opportunity], else ""."""
+        return ((self.aoi.admin_code or "")[:3] or self.opportunity.country).upper()
+
     # ---- output ----
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d["aoi"]["bbox"] = list(self.aoi.bbox) if self.aoi.bbox else None
         d["aoi"]["notes"] = list(self.aoi.notes)
+        d["eligibility"]["classes"] = list(self.eligibility.classes)
+        d["space"]["keep"] = list(self.space.keep)
+        d["space"]["edges"] = list(self.space.edges)
         d["data"]["order"] = list(self.data.order)
         return d
 
@@ -127,25 +160,53 @@ class RunConfig:
         blob = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":")).encode()
         return hashlib.sha256(blob).hexdigest()
 
-    # ---- validation (problems that make a run meaningless, not open decisions) ----
+    # ---- validation (problems that make a run meaningless) ----
     def validate(self) -> list[str]:
         problems = list(self.aoi.validate())
-        if self.run.mode not in RUN_MODES:
-            problems.append(f"run.mode must be one of {RUN_MODES}")
+        r, e, s = self.run, self.eligibility, self.sensitivity
+        if not r.nbs or not r.family:
+            problems.append("run.nbs and run.family are required")
+        if r.weights not in WEIGHT_MODES:
+            problems.append(f"run.weights must be one of {WEIGHT_MODES}")
+        if r.outside not in OUTSIDE:
+            problems.append(f"run.outside must be one of {OUTSIDE}")
         if self.grid.resolution_m <= 0:
             problems.append("grid.resolution_m must be positive")
-        s = self.simulation
-        if s.n_draws < 1:
-            problems.append("simulation.n_draws must be at least 1")
-        if s.scale_mode not in SCALE_MODES:
-            problems.append(f"simulation.scale_mode must be one of {SCALE_MODES}")
-        if s.prior != "uniform":
-            problems.append("simulation.prior: only 'uniform' is implemented")
-        if s.weight_concentration < 0:
-            problems.append("simulation.weight_concentration must be 0 or positive")
-        bad = [o for o in self.data.order if o not in ("local", "hf", "gee")]
+        if e.mode not in ELIGIBILITY_MODES:
+            problems.append(f"eligibility.mode must be one of {ELIGIBILITY_MODES}")
+        if e.mode == "apply" and not e.classes:
+            problems.append("eligibility.classes is empty: no land cover would be eligible")
+        bad = [c for c in e.classes if c not in WORLDCOVER_CODES]
         if bad:
-            problems.append(f"data.order has unknown source(s): {bad}")
+            problems.append(f"eligibility.classes has codes that are not ESA WorldCover classes: {bad}")
+        if not 0 < e.min_share <= 1:
+            problems.append("eligibility.min_share must be in (0, 1]")
+        sp = self.space
+        if sp.n_classes < 1:
+            problems.append("space.n_classes must be at least 1")
+        elif not sp.keep or len(set(sp.keep)) != len(sp.keep) or not all(1 <= c <= sp.n_classes for c in sp.keep):
+            problems.append(f"space.keep must be classes from 1 to {sp.n_classes}, each once; got {list(sp.keep)}")
+        if sp.edges and (len(sp.edges) != sp.n_classes + 1 or any(b <= a for a, b in zip(sp.edges, sp.edges[1:])) or
+                         not 0 <= sp.edges[0] <= sp.edges[-1] <= 1):
+            problems.append(f"space.edges must be {sp.n_classes + 1} increasing scores from 0 to 1, or empty")
+        if self.opportunity.country and not (len(self.opportunity.country) == 3 and self.opportunity.country.isalpha()):
+            problems.append(f"opportunity.country must be a three-letter country code; got {self.opportunity.country!r}")
+        if not 0 < self.priority.threshold <= 1:
+            problems.append(f"priority.threshold must be over 0 and at most 1; got {self.priority.threshold}")
+        if any(not isinstance(w, (int, float)) or w < 0 for w in self.priority.weights.values()):
+            problems.append(f"priority.weights must be numbers from 0 up; got {self.priority.weights}")
+        bad = {v: a for v, a in self.project_risk.actions.items() if a not in ACTIONS}
+        if bad:
+            problems.append(f"project_risk.actions must be one of {ACTIONS}; got {bad}")
+        if s.n_draws < 1:
+            problems.append("sensitivity.n_draws must be at least 1")
+        if s.concentration <= 0:
+            problems.append("sensitivity.concentration must be positive")
+        bad = [o for o in self.data.order if o not in FILE_ORDER]
+        if bad:
+            problems.append(f"data.order has unknown source(s): {bad}; use {FILE_ORDER}")
+        if self.data.hf_mode not in HF_MODES:
+            problems.append(f"data.hf_mode must be one of {HF_MODES}")
         return problems
 
 

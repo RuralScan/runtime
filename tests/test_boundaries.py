@@ -42,3 +42,9 @@ def test_admin_aoi(cache):
     assert aoi.resolved_bbox() == (-74.5, 18.0, -71.6, 20.1)
     assert 65_000 < aoi.area_km2() < 78_000
     assert AOI(kind="admin", admin_code="KEN", admin_level=2).resolved_bbox() == (36, -1, 38, 1)
+
+
+def test_units_are_named_or_fall_back_to_their_code(cache):
+    districts = boundaries.admin("KEN001", 2)                # the test file has no NAM_2 column
+    assert boundaries.names(districts, 2) == ["KEN001001", "KEN001002"]
+    assert boundaries.names(districts.assign(NAM_2=["Kwale", "Kilifi"]), 2) == ["Kwale", "Kilifi"]

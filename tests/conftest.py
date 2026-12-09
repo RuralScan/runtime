@@ -1,20 +1,11 @@
-import json
+"""Shared test helpers.
 
+Tests that read the real curves need the evidence checkout (`uv run python scripts/pull_evidence.py`); without
+it they are skipped, so the rest of the suite runs offline. CI fetches it before running the tests.
+"""
 import pytest
 
-from nbs_runtime.contract import load_package
+from nbs_runtime.recipes import RECIPES_ROOT
 
-
-@pytest.fixture(scope="session")
-def pkg():
-    return load_package()
-
-
-@pytest.fixture(scope="session")
-def conformance(pkg):
-    return json.loads((pkg.root / "conformance_examples.json").read_text(encoding="utf-8"))
-
-
-@pytest.fixture(scope="session")
-def policy_cases(pkg):
-    return json.loads((pkg.root / "policy_conformance.json").read_text(encoding="utf-8"))
+requires_evidence = pytest.mark.skipif(
+    not RECIPES_ROOT.is_dir(), reason="no evidence checkout: run scripts/pull_evidence.py")

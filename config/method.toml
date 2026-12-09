@@ -1,0 +1,12 @@
+# What the runtime reads from the method repository. After changing anything here, run
+#   uv run python scripts/pull_method.py
+# It fetches exactly these paths, at exactly this commit, into ./method (ignored by git).
+
+repo = "RuralScan/method"
+commit = "4b11d09b0588cb6d4a49879a9fa04a96e76b16c8"    # the full 40 characters
+
+# The classification tables: the rules agreed so far (rules.json), the income group of each country
+# (country_groups.csv) and the poverty value of each survey area (reference_samples.csv).
+paths = [
+    "priority/classifications",
+]

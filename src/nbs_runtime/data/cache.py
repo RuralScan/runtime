@@ -1,12 +1,13 @@
 """A per-layer cache of what was extracted from Earth Engine, so it is extracted once.
 
-The cache holds RAW extracted arrays (slope, SoilGrids as stored, land-cover class shares). Nothing in
-it depends on CIAT's package: a new package version, a different gate or another weight policy reuses
-the same files and never calls Earth Engine again. Each layer is saved as soon as it is fetched, so an
+The cache holds RAW extracted arrays (slope, elevation, NDVI, SoilGrids as stored, land-cover class shares).
+Nothing in it depends on the recipes: new recipes, other eligible classes or other weights reuse the same
+files and never call Earth Engine again. Each layer is saved as soon as it is fetched, so an
 interrupted run resumes where it stopped.
 
 A cache folder is keyed by the grid (extent, resolution, shape) and by the assets and methods used. Change
-any of them and a new folder is used; nothing is overwritten.
+any of them and a new folder is used; nothing is overwritten. Adding a variable to the catalog also starts
+a new folder, but nothing already extracted has changed: `adopt` brings those layers into it.
 """
 from __future__ import annotations
 
@@ -71,6 +72,31 @@ class LayerCache:
             "saved": datetime.now(UTC).isoformat(timespec="seconds"),
         }
         meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+
+    def adopt(self) -> list[str]:
+        """Bring in the layers of this cache's other folders that are still valid here, and name them.
+
+        A folder is still valid when it is for the same grid and every asset it was built from is defined
+        the same way now. That is so after a variable is added to config/variables.toml: what was already
+        extracted has not changed, so it is not extracted again.
+        """
+        adopted = []
+        if self.refresh or not self.root.is_dir():
+            return adopted
+        for folder in sorted(self.root.iterdir()):
+            meta_path = folder / "meta.json"
+            if folder == self.dir or not meta_path.exists():
+                continue
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            same_grid = all(meta.get(k) == self._payload[k] for k in ("schema", "bbox", "resolution_m", "shape"))
+            if not same_grid or any(self.assets.get(v) != a for v, a in meta.get("assets", {}).items()):
+                continue
+            for name in meta.get("layers", {}):
+                if (folder / f"{name}.npz").exists() and not self._file(name).exists():
+                    with np.load(folder / f"{name}.npz") as z:
+                        self.put(name, {k: z[k] for k in z.files})
+                    adopted.append(name)
+        return adopted
 
     def summary(self) -> dict:
         meta_path = self.dir / "meta.json"

@@ -1,20 +1,35 @@
-"""plan(): say what is ready and what is on hold for a run, without touching any raster."""
+"""plan(): say what is ready and what blocks a run, without touching any raster.
+
+A hold blocks the run: the evidence checkout is missing or not at the pinned commit, a curve does not load, a
+variable has no data source, a unit has no exact conversion, weights = "recipe" with a modulating variable
+whose curve has no weight, the project-risk rules do not load, or a priority weight goes to a variable that
+has no data. A warning is something to keep in mind when reading the results.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
-from .contract import Package, fingerprint_holds, load_package, weight_holds
+from . import units
+from .opportunity import read_rules
+from .recipes import RECIPES_ROOT, ROLES_PATH, Family, RecipeError, evidence_problems, load_family
 from .runconfig import RunConfig
+from .space import class_name
+from .variables import BY_ID
+from .workflow import risk_rules
+
+# above this many cells at the chosen resolution, a laptop run or Earth Engine is likely to struggle
+CELL_WARNING = 20_000_000
 
 
 @dataclass
 class Plan:
-    policy_id: str
-    package_version: str
-    package_ref: str
+    nbs: str
+    family_name: str
     config_fingerprint: str = ""
     aoi_fingerprint: str = ""
+    family: Family | None = None
     holds: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -22,53 +37,114 @@ class Plan:
     def ready(self) -> bool:
         return not self.holds
 
+    def manifest(self) -> dict[str, Any]:
+        return {"holds": self.holds, "warnings": self.warnings,
+                "config_fingerprint": self.config_fingerprint, "aoi_fingerprint": self.aoi_fingerprint}
 
-# above this many cells at the chosen resolution, a laptop run or a single Earth Engine
-# request is likely to fail; it is a warning, not a hold
-CELL_WARNING = 50_000_000
 
-
-def plan(config: RunConfig | Path | str, pkg: Package | None = None) -> Plan:
+def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT,
+         roles_path: Path | str = ROLES_PATH) -> Plan:
     cfg = config if isinstance(config, RunConfig) else RunConfig.load(config)
-    pkg = pkg or load_package()
-    policy = pkg.policy(cfg.run.policy_id)
-    p = Plan(
-        policy.policy_id, pkg.version, pkg.pin["ref"],
-        config_fingerprint=cfg.fingerprint(), aoi_fingerprint=cfg.aoi.fingerprint(),
-    )
-
-    # a malformed config is a hold: no run is meaningful until it is fixed
+    p = Plan(cfg.run.nbs, cfg.run.family, cfg.fingerprint(), cfg.aoi.fingerprint())
     p.holds += [f"config: {m}" for m in cfg.validate()]
-    p.holds += fingerprint_holds(pkg, policy)
-    p.holds += weight_holds(policy)
-    p.holds += [f"upstream: {h}" for h in policy.holds]
+    _opportunity_space(cfg, p)
 
-    # open decisions recorded as empty fields
-    if not cfg.aoi.source:
-        p.holds.append("target: the AOI boundary and its source are not recorded")
-    elif cfg.aoi.kind == "bbox":
-        p.warnings.append("aoi: a bounding box is only a placeholder for the official boundary")
-    if not cfg.target.applicability_decision:
-        p.holds.append("target: applicability decision (policy requires target transfer) missing")
-    if not (cfg.soil.adopted and cfg.soil.decision_reference):
-        p.holds.append("soil: input proposal not adopted or replaced with a decision reference")
-    if not cfg.masks.legal_mask_spec:
-        p.holds.append("masks: no assessed legal-exclusion specification (output stays unknown)")
-    if not cfg.host_inputs.get("managed_forage_without_grazing"):
-        p.warnings.append("host: grassland (class 30) stays unknown without a documented source")
+    if Path(recipes_root) == RECIPES_ROOT:
+        problems = evidence_problems()
+        p.holds += [f"evidence: {m}" for m in problems]
+        if problems:
+            return p
+    try:
+        fam = load_family(cfg.run.nbs, cfg.run.family, recipes_root, roles_path,
+                          data_units={v.id: v.unit for v in BY_ID.values()})
+    except RecipeError as e:
+        p.holds.append(f"curves: {e}")
+        return p
+    p.family = fam
 
-    if cfg.run.mode == "exploratory":
-        p.warnings.append(
-            "mode: EXPLORATORY. The legal mask is not applied and the holds above stay open, "
-            "so results are not policy-conformant"
-        )
+    for v, why in fam.skipped.items():
+        p.warnings.append(f"curves: {v} left out ({why})")
+    p.warnings += [f"curves: {n}" for n in fam.notes]
+    for r in fam.recipes:
+        spec = BY_ID.get(r.variable)
+        if spec is None:
+            p.holds.append(f"data: no table in config/variables.toml for {r.variable!r}")
+        elif units.converter(spec.unit, r.unit) is None:
+            p.holds.append(f"data: {r.variable} curve is in {r.unit!r} but the data is in {spec.unit!r}, "
+                           "and there is no exact conversion (units.py)")
+        elif not units.same(spec.unit, r.unit):
+            p.warnings.append(f"units: {r.variable} {units.describe(spec.unit, r.unit)}")
+    if cfg.run.weights == "recipe" and fam.unweighted:
+        p.holds.append(f"weights: the curves give no weight for {', '.join(fam.unweighted)} (modulating); "
+                       "set weights = \"equal\" or wait for the evidence to give them")
+    hard = [r.variable for r in fam.recipes if any(b is not None for b in r.limits)]
+    if hard and cfg.run.outside != "evidence":
+        p.warnings.append(f"hard limits in the curves of {', '.join(hard)} are NOT applied "
+                          f"(outside={cfg.run.outside!r}; 'evidence' applies them)")
 
-    # practical size of the run
+    if not fam.limiting:
+        p.warnings.append("no limiting variable: L = 1 everywhere")
+    if not fam.modulating:
+        p.warnings.append("no modulating variable: M = 1 everywhere and the weights do not matter")
+    elif len(fam.modulating) < 2:
+        p.warnings.append("one modulating variable: the weight sensitivity tests cannot change anything")
+    ignored = [r.variable for r in fam.limiting if r.weight]
+    if ignored:
+        p.warnings.append(f"curve weight ignored for limiting variable(s): {', '.join(ignored)}")
+
+    if cfg.aoi.kind == "bbox" and not cfg.aoi.source:
+        p.warnings.append("aoi: a bounding box without a recorded source is a placeholder for the real boundary")
+    if cfg.eligibility.mode == "skip":
+        p.warnings.append("eligibility: SKIPPED, every cell is treated as eligible land cover")
+    if cfg.run.outside == "clamp":
+        p.warnings.append("outside='clamp': values beyond the evidence take the score of the nearest end node")
+    if cfg.run.weights == "critic":
+        p.warnings.append("weights: CRITIC, computed from the scores of this area's scored cells. They measure how "
+                          "much each variable varies and disagrees with the others here, not how important it is, "
+                          "and they change with the area, the eligible classes and the hard limits")
+    elif cfg.run.weights != "recipe":
+        p.warnings.append(f"weights: {cfg.run.weights}, not the weights in the curves")
     cells = cfg.aoi.estimated_cells(cfg.grid.resolution_m)
     if cells is not None and cells > CELL_WARNING:
-        p.warnings.append(
-            f"grid: about {cells:,} cells at {cfg.grid.resolution_m} m; consider a coarser grid"
-        )
-    if cfg.simulation.n_draws < 1000:
-        p.warnings.append("simulation: fewer than 1,000 draws gives noisy percentiles")
+        p.warnings.append(f"grid: about {cells:,} cells at {cfg.grid.resolution_m} m; consider a coarser grid")
     return p
+
+
+def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
+    """The choices that shape the opportunity space: the classes kept and the rules that exclude."""
+    try:
+        rules = risk_rules(cfg.project_risk.actions)
+    except (OSError, ValueError) as e:              # a rules file that does not parse is a ValueError too
+        p.holds.append(f"project risk: {e}")
+        return
+    excluding = [v for v, r in rules.items() if r["action"] == "exclude"]
+    if excluding:
+        p.warnings.append(f"project risk: cells flagged for {', '.join(excluding)} leave the opportunity space, and "
+                          "cells where those layers have no data are left unknown")
+    else:
+        p.warnings.append("project risk: no rule excludes; every flag is a warning or is ignored")
+    sp = cfg.space
+    if not sp.edges:
+        kept = ", ".join(class_name(c, sp.n_classes) for c in sorted(sp.keep))
+        p.warnings.append(f"space: the {sp.n_classes} suitability classes are quantiles of this area, so the "
+                          f"classes kept ({kept}) are the best land here, not an absolute level")
+    try:
+        variables = read_rules(cfg.country())
+    except (OSError, ValueError) as e:
+        p.holds.append(f"opportunity: {e}")
+        return
+    waiting = [r.label for r in variables.values() if not r.ready]
+    if waiting:
+        p.warnings.append(f"opportunity: {len(variables) - len(waiting)} of {len(variables)} variables can be "
+                          f"classified; not assessed in this run: {', '.join(waiting)}")
+    weighted = {v for v, w in cfg.priority.weights.items() if w > 0}
+    if weighted - set(variables):
+        p.holds.append(f"priority: no opportunity variable called {', '.join(sorted(weighted - set(variables)))}; "
+                       f"they are {', '.join(variables)}")
+    no_data = sorted(v for v in weighted & set(variables) if not variables[v].ready)
+    if no_data:
+        p.holds.append(f"priority: {', '.join(no_data)} cannot take a weight, because it has no data in this run; "
+                       "give it 0")
+    if not cfg.priority.weights:
+        p.warnings.append("priority: no weights given, so every variable assessed on most of the space counts the "
+                          f"same; a hotspot is a cell with a priority of {cfg.priority.threshold:g} or more")
