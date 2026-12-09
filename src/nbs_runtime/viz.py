@@ -526,7 +526,7 @@ def plot_opportunity(classified, space, grid: Grid, synthetic: bool = False, out
     fig.legend(handles=handles, loc="lower center", ncol=6, fontsize=9, frameon=False)
     fig.suptitle(_prefix(synthetic) + "What is in the opportunity space: the class of each variable",
                  fontsize=13, fontweight="bold")
-    fig.tight_layout(rect=(0, 0.04, 1, 0.96))
+    fig.tight_layout(rect=(0, 0.04, 1, 0.96), h_pad=3.0)          # room for the measure under each map
     return _save(fig, out_path)
 
 
