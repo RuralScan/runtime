@@ -26,6 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import per_pixel
 from ..grid import Grid
 from ..rasters import TOPSOIL_LAYERS, WORLDCOVER_CODES
 from ..variables import BY_ID, CATALOG, GEE, METRES_PER_DEGREE, VarSpec
@@ -385,9 +386,23 @@ def _polygon_share(spec: VarSpec, grid: Grid):
             .setDefaultProjection(ee.Projection("EPSG:4326").atScale(native_m(spec))))
 
 
-IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_composite,
-               "annual_median": _annual_median, "polygon_share": _polygon_share,
-               "mosaic": _mosaic, "burned_share": _burned_share}
+def _mosaic(spec: VarSpec, grid: Grid):
+    """A collection stored as tiles, as one image. `blank` fills where no tile has data.
+
+    `where` keeps only the images whose properties have the given values, for a collection that holds
+    several scenarios.
+    """
+    import ee
+
+    tiles = ee.ImageCollection(spec.path).filterBounds(ee.Geometry.Rectangle(list(grid.bbox)))
+    for name, value in spec.params.get("where", {}).items():
+        tiles = tiles.filter(ee.Filter.eq(name, value))
+    _require_band(tiles.first(), spec.band, spec.path)
+    band = tiles.select(spec.band)
+    image = band.mosaic()
+    if "blank" in spec.params:
+        image = image.unmask(spec.params["blank"])
+    return image.setDefaultProjection(band.first().projection())      # a mosaic forgets its pixel grid
 
 
 def _burned_share(spec: VarSpec, grid: Grid):
@@ -406,6 +421,11 @@ def _burned_share(spec: VarSpec, grid: Grid):
 
     burned = ee.ImageCollection(ee.List.sequence(first_year, last_year).map(burned_in)).mean()
     return burned.setDefaultProjection(months.first().projection())
+
+
+IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_composite,
+               "annual_median": _annual_median, "polygon_share": _polygon_share,
+               "mosaic": _mosaic, "burned_share": _burned_share}
 
 
 def load_gee_image(spec: VarSpec, grid: Grid, settings: Mapping | None = None, **kw) -> np.ndarray:
