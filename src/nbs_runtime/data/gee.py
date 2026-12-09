@@ -386,10 +386,31 @@ def _polygon_share(spec: VarSpec, grid: Grid):
 
 
 IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_composite,
-               "annual_median": _annual_median, "polygon_share": _polygon_share}
+               "annual_median": _annual_median, "polygon_share": _polygon_share,
+               "mosaic": _mosaic, "burned_share": _burned_share}
 
 
-def load_gee_image(spec: VarSpec, grid: Grid, **kw) -> np.ndarray:
-    """Any single-band Earth Engine variable, averaged to the grid and converted to its unit."""
-    image = IMAGE_STEPS[spec.derive](spec, grid)
-    return load_image_band(grid, image, native_deg(spec), spec.id, **kw) * spec.scale
+def _burned_share(spec: VarSpec, grid: Grid):
+    import ee
+
+    first_year, last_year = spec.params["first_year"], spec.params["last_year"]
+    years = collection_years(spec.path)
+    if first_year not in years or last_year not in years:
+        raise ValueError(f"{spec.path} has {years[0]} to {years[-1]}; asked for {first_year} to {last_year}")
+    _require_band(ee.ImageCollection(spec.path).first(), spec.band, spec.path)
+    months = ee.ImageCollection(spec.path).select(spec.band)
+
+    def burned_in(year):
+        start = ee.Date.fromYMD(year, 1, 1)
+        return months.filterDate(start, start.advance(1, "year")).max().unmask(0).gt(0)
+
+    burned = ee.ImageCollection(ee.List.sequence(first_year, last_year).map(burned_in)).mean()
+    return burned.setDefaultProjection(months.first().projection())
+
+
+def load_gee_image(spec: VarSpec, grid: Grid, settings: Mapping | None = None, **kw) -> np.ndarray:
+    """Any single-band Earth Engine variable in its unit, averaged to the grid. `settings`: see per_pixel.py."""
+    image = IMAGE_STEPS[spec.derive](spec, grid).multiply(spec.scale)
+    if settings:
+        image = per_pixel.on_image(image, **settings)
+    return load_image_band(grid, image, native_deg(spec), spec.id, **kw)

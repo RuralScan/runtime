@@ -13,10 +13,11 @@ dependencies = []                      # core logic is pure Python on purpose
 [project.optional-dependencies]
 geo = ["numpy", "rasterio", "geopandas", "shapely", "pyproj", "pyarrow"]
 gee = ["earthengine-api", "xee", "xarray"]
+zarr = ["xarray", "zarr", "fsspec", "aiohttp", "rasterio"]
 hf  = ["huggingface_hub"]
 viz = ["matplotlib"]
 
-audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray"]
+audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray", "zarr", "fsspec", "aiohttp"]
 
 [dependency-groups]
 dev = ["pytest", "ruff", "ty", "numpy", "ipykernel"]

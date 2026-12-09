@@ -27,6 +27,7 @@ def smooth_field(rng: np.random.Generator, shape: tuple[int, int], blobs: int = 
 # One synthetic array per catalog variable, for testing the pipeline and the audit offline
 # ---------------------------------------------------------------------------
 # typical ranges for Haiti-like conditions; the values are made up and are never reported as real
+
 _SYNTH_RANGE = {
     "annual_precipitation": (500.0, 2800.0), "mean_annual_temperature": (14.0, 27.0), "aridity_index": (0.3, 1.4),
     "soil_ph": (4.8, 8.2), "soil_organic_carbon": (8.0, 70.0), "slope": (0.0, 30.0),
@@ -37,17 +38,14 @@ _SYNTH_RANGE = {
 
 
 def synthetic_variable(spec, grid: Grid, seed: int = 1, nodata_share: float = 0.03) -> np.ndarray:
-    """A made-up array with a plausible range for one catalog variable (a pipeline test, never real data)."""
+    """A made-up array within the variable's plausible range, or of its classes (a pipeline test, never real data)."""
     rng = np.random.default_rng(zlib.crc32(spec.id.encode()) + seed)       # stable across runs, unlike hash()
     f = smooth_field(rng, grid.shape)
-    if spec.id == "land_cover":
+    if spec.class_labels:
         codes = np.array(sorted(spec.class_labels))
         out = codes[np.minimum((f * len(codes)).astype(int), len(codes) - 1)].astype(float)
-    elif spec.id == "soil_drainage":
-        out = np.minimum(1 + (f * 7).astype(int), 7).astype(float)
     else:
-        lo, hi = _SYNTH_RANGE[spec.id]
-        shaped = f**2 if spec.id in ("slope", "electrification_index", "protected_area_status") else f
-        out = lo + (hi - lo) * shaped
+        low, high = _SYNTH_RANGE.get(spec.id) or spec.plausible or (0.0, 1.0)
+        out = low + (high - low) * f
     gaps = rng.random(grid.shape) < nodata_share
     return np.where(gaps, np.nan, out)

@@ -32,6 +32,7 @@ LAND_COVER_LABELS = {
     60: "Bare / sparse vegetation", 70: "Snow and ice", 80: "Permanent water",
     90: "Herbaceous wetland", 95: "Mangroves", 100: "Moss and lichen",
 }
+LANDSLIDE_LABELS = {1: "Very low", 2: "Low", 3: "Medium", 4: "High"}
 DRAINAGE_LABELS = {
     1: "E: excessively drained", 2: "SE: somewhat excessively", 3: "W: well drained",
     4: "MW: moderately well", 5: "I: imperfectly drained", 6: "P: poorly drained", 7: "VP: very poorly drained",
@@ -159,6 +160,62 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "Purples",
         "plausible": (0.0, 1.0),
         "cost": "slow",
+    },
+    "conflict_fragility_index": {
+        "group": "Project risk",
+        "subgroup": "Security",
+        "cmap": "Reds",
+        "plausible": (0.0, 1000.0),
+    },
+    "flood_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "Blues",
+        "plausible": (0.0, 50.0),
+    },
+    "coastal_flood_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "Blues",
+        "plausible": (0.0, 20.0),
+    },
+    "fire_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "YlOrRd",
+        "plausible": (0.0, 1.0),
+    },
+    "wind_cyclone_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "PuRd",
+        "plausible": (0.0, 100.0),
+    },
+    "heat_stress_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "OrRd",
+        "plausible": (0.0, 366.0),
+    },
+    "drought_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "YlOrBr_r",
+        "plausible": (0.0, 1.0),
+    },
+    "volcano_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "Oranges",
+        "plausible": (0.0, 50.0),
+    },
+    "landslide_hazard": {
+        "group": "Project risk",
+        "subgroup": "Hazards",
+        "cmap": "YlOrBr",
+        "kind": "categorical",
+        "plausible": (1.0, 4.0),
+        "class_labels": LANDSLIDE_LABELS,
     },
 }
 
