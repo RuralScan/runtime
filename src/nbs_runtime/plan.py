@@ -2,8 +2,8 @@
 
 A hold blocks the run: the evidence checkout is missing or not at the pinned commit, a curve does not load, a
 variable has no data source, a unit has no exact conversion, weights = "recipe" with a modulating variable
-whose curve has no weight, or the project-risk rules do not load. A warning is something to keep in mind when
-reading the results.
+whose curve has no weight, the project-risk rules do not load, or a priority weight goes to a variable that
+has no data. A warning is something to keep in mind when reading the results.
 """
 from __future__ import annotations
 
@@ -137,3 +137,14 @@ def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
     if waiting:
         p.warnings.append(f"opportunity: {len(variables) - len(waiting)} of {len(variables)} variables can be "
                           f"classified; not assessed in this run: {', '.join(waiting)}")
+    weighted = {v for v, w in cfg.priority.weights.items() if w > 0}
+    if weighted - set(variables):
+        p.holds.append(f"priority: no opportunity variable called {', '.join(sorted(weighted - set(variables)))}; "
+                       f"they are {', '.join(variables)}")
+    no_data = sorted(v for v in weighted & set(variables) if not variables[v].ready)
+    if no_data:
+        p.holds.append(f"priority: {', '.join(no_data)} cannot take a weight, because it has no data in this run; "
+                       "give it 0")
+    if not cfg.priority.weights:
+        p.warnings.append("priority: no weights given, so every variable assessed on most of the space counts the "
+                          f"same; a hotspot is a cell with a priority of {cfg.priority.threshold:g} or more")

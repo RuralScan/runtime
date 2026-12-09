@@ -249,6 +249,19 @@ last_year = 2020
 # What describes the land of the opportunity space. How each is put into classes is in
 # config/opportunity.toml, which also reads heat and river flood from the layers above.
 
+# The flood map of `flood_hazard`, without the pixels its producer flags as permanent water or as a
+# depth that cannot be trusted. Those and the land the model leaves dry all read 0 m, so the classes
+# only count land with a modelled flood.
+[flood_hazard_land]
+label = "River flood depth on land, 1-in-20-year flood"
+source = "gee:JRC/CEMS_GLOFAS/FloodHazard/v2_1"
+band = "RP20_depth"
+dataset = "JRC Global River Flood Hazard Maps v2.1, permanent water left out"
+unit = "m"
+derive = "mosaic"
+without = ["permanent_water_class", "spurious_depth_category"]
+blank = 0
+
 # One value per survey area of the Global Subnational Poverty Atlas. The area outlines are a ZIP of
 # 109 MB, downloaded once into cache/files/. The values are the ones the method repository used to set
 # the classes (the atlas's "Data 2024" sheet, poor300_ln x 100): `uv run python scripts/pull_method.py`

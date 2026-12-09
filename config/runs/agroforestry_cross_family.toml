@@ -42,6 +42,13 @@ actions = {}                # e.g. { protected_area_status = "exclude", volcano_
 country = "HTI"             # three-letter code: the poverty limits depend on the country's income group.
                             # When [aoi] is an official boundary, its country is used instead.
 
+[priority]                  # where to start inside the opportunity space
+weights = {}                # how much each opportunity variable counts, e.g. { flood_hazard = 2, rural_poverty = 1 }.
+                            # Empty: every variable assessed on most of the space counts the same. The method
+                            # gives no weights: they are the user's choice.
+threshold = 0.66            # a cell is a hotspot when its priority reaches this. Priority runs from 0 (every
+                            # weighted variable "none") to 1 (all "high"); 0.66 is "medium on average". A starting value.
+
 [sensitivity]
 n_draws = 300               # Dirichlet draws of the modulating weights
 concentration = 50.0        # larger keeps the draws closer to the weights used

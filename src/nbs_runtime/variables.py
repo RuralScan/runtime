@@ -219,6 +219,12 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "plausible": (1.0, 4.0),
         "class_labels": LANDSLIDE_LABELS,
     },
+    "flood_hazard_land": {
+        "group": "Opportunity space",
+        "subgroup": "Hazards",
+        "cmap": "Blues",
+        "plausible": (0.0, 50.0),
+    },
     "rural_poverty": {
         "group": "Opportunity space",
         "subgroup": "People",

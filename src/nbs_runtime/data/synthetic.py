@@ -40,7 +40,7 @@ _SYNTH_RANGE = {
     "flood_hazard": (-1.5, 1.2), "coastal_flood_hazard": (-3.0, 1.0), "fire_hazard": (-0.2, 0.2),
     "wind_cyclone_hazard": (25.0, 48.0), "heat_stress_hazard": (-10.0, 18.0), "drought_hazard": (0.65, 1.0),
     "volcano_hazard": (-3.0, 1.5), "conflict_fragility_index": (-1.0, 0.8), "protected_area_status": (-1.5, 1.0),
-    "rural_poverty": (2.0, 75.0),
+    "rural_poverty": (2.0, 75.0), "flood_hazard_land": (-1.5, 4.5),
 }
 
 

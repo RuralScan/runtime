@@ -62,6 +62,13 @@ class OpportunitySpec:
 
 
 @dataclass(frozen=True)
+class PrioritySpec:
+    # opportunity variable -> weight; empty = every variable assessed on most of the space counts the same
+    weights: dict[str, float] = field(default_factory=dict, hash=False)
+    threshold: float = 0.66              # a cell of the space is a hotspot when its priority (0 to 1) reaches this
+
+
+@dataclass(frozen=True)
 class SensitivitySpec:
     n_draws: int = 300                   # Dirichlet draws of the modulating weights
     concentration: float = 50.0          # larger keeps the draws closer to the weights used
@@ -83,6 +90,7 @@ class RunConfig:
     space: SpaceSpec = field(default_factory=SpaceSpec)
     project_risk: ProjectRiskSpec = field(default_factory=ProjectRiskSpec)
     opportunity: OpportunitySpec = field(default_factory=OpportunitySpec)
+    priority: PrioritySpec = field(default_factory=PrioritySpec)
     sensitivity: SensitivitySpec = field(default_factory=SensitivitySpec)
     data: DataSpec = field(default_factory=DataSpec)
 
@@ -95,7 +103,8 @@ class RunConfig:
             raise ValueError(f"unknown config section(s): {sorted(unknown)}")
         kw: dict[str, Any] = {}
         for name, sub in (("run", RunSpec), ("grid", GridSpec), ("sensitivity", SensitivitySpec),
-                          ("project_risk", ProjectRiskSpec), ("opportunity", OpportunitySpec)):
+                          ("project_risk", ProjectRiskSpec), ("opportunity", OpportunitySpec),
+                          ("priority", PrioritySpec)):
             if name in d:
                 kw[name] = _build(sub, d[name], name)
         if "space" in d:
@@ -182,6 +191,10 @@ class RunConfig:
             problems.append(f"space.edges must be {sp.n_classes + 1} increasing scores from 0 to 1, or empty")
         if self.opportunity.country and not (len(self.opportunity.country) == 3 and self.opportunity.country.isalpha()):
             problems.append(f"opportunity.country must be a three-letter country code; got {self.opportunity.country!r}")
+        if not 0 < self.priority.threshold <= 1:
+            problems.append(f"priority.threshold must be over 0 and at most 1; got {self.priority.threshold}")
+        if any(not isinstance(w, (int, float)) or w < 0 for w in self.priority.weights.values()):
+            problems.append(f"priority.weights must be numbers from 0 up; got {self.priority.weights}")
         bad = {v: a for v, a in self.project_risk.actions.items() if a not in ACTIONS}
         if bad:
             problems.append(f"project_risk.actions must be one of {ACTIONS}; got {bad}")

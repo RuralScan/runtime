@@ -28,8 +28,8 @@ can settle it. Each item says what the code does today and where to change it. T
   risk removes land. The table in section 5.4 of the guide shows what each rule would remove. To agree: which
   rules exclude, and their limits.
 - [ ] **`blank = 0` on the flood and fire layers.** Where the source has no data the layer reads 0 (no flood),
-  so those rules are never unknown. That suits the risk screen. The opportunity classes read the same flood
-  layer and leave everything under 0.09 m not assessed, so "no data" is never called dry there.
+  so those rules are never unknown. That suits the risk screen. The opportunity classes read their own
+  flood layer and leave everything under 0.09 m not assessed, so "no data" is never called dry there.
 - [ ] **Two meanings for `drought_hazard` and `heat_stress_hazard`.** In `config/variables.toml` they are the
   risk layers (rain in a 1-in-10 dry year from CHIRPS; days over 35 °C). The opportunity classes use the same
   names for other measures (share of years with crop stress from FAO ASI; days over 35 °C with other limits).
@@ -54,9 +54,10 @@ Four of the nine have data and are classified: flooding, heat, poverty and water
   assessed: 0.5 by default, 0.1 for flooding (a flood rarely covers half of a 1 km cell). Other readings: the
   highest class that covers a minimum share, or keep the shares and never reduce them to one class. Code:
   `opportunity.cell_classes`.
-- [ ] **Flooding reads the project-risk layer** (`flood_hazard`, with `blank = 0`). The part of a cell under
-  0.09 m is left not assessed, as the decision asks, so no cell is ever "none". Permanent water and flagged
-  spurious depths are not masked yet: rivers and lakes count as flooded until the layer leaves them out.
+- [ ] **Flooding reads its own layer**, `flood_hazard_land`: the flood map of the project-risk rule without
+  the pixels flagged as permanent water or as spurious depths, as the decision asks. The part of a cell under
+  0.09 m is left not assessed, so no cell is ever "none". The name is not in VONT. Should the project-risk
+  layer leave permanent water out too?
 - [ ] **Heat.** The classes are approved in method pull request #155, which is not in `main`. The layer
   counts a day without data as not hot, so "none" is not checked against a complete record.
 - [ ] **Poverty.** The values are read from `reference_samples.csv` of the method files (the same numbers as
@@ -78,19 +79,24 @@ Four of the nine have data and are classified: flooding, heat, poverty and water
 - [ ] **Method files in CI.** They are pinned in `config/method.toml` and fetched by `scripts/pull_method.py`.
   CI does not fetch them, so the test that compares limits with `rules.json` is skipped there.
 
-## 4. Priority and hotspots (next step)
+## 4. Priority and hotspots
 
-- [ ] **What the evaluator accepts.** `priority.py` takes three upper-inclusive limits or terciles. Several
-  approved rules need more: categories (water stress, IPC phase), lower-inclusive limits (heat, flood), no
-  "none" class (poverty, carbon), the larger of two classes (biodiversity). Plan: the runtime classifies, and
-  hands the evaluator the class numbers 0 to 3 with a rule that leaves them as they are. Is that an accepted
-  use of the evaluator?
-- [ ] **Weights and the hotspot threshold.** The method gives no default weights; the user chooses both. Is a
-  preset needed for the first view?
-- [ ] **A variable that is not assessed.** A cell is unknown if a variable with a weight is not assessed
-  there. With five variables without data, they can only take weight 0 for now.
+- [ ] **How the evaluator is used.** `priority.py` takes three upper-inclusive limits or terciles, and several
+  approved rules need more (categories, lower-inclusive limits, no "none" class, the larger of two classes).
+  So the runtime classifies, and hands the evaluator the class numbers 0 to 3 with a rule that leaves them as
+  they are (`hotspots.evaluate`). Is that an accepted use of the evaluator?
+- [ ] **Weights.** The method gives none. Without any in the run file, every variable assessed on at least
+  half of the space counts the same, and the others start at 0 (`hotspots.default_weights`).
+- [ ] **Flooding can hardly be weighted.** It is assessed only where the land floods (about 7 % of the space
+  in Haiti), because dry land cannot be confirmed. A cell where a weighted variable is not assessed has no
+  priority, so a weight on flooding leaves most of the space unknown. Should land inside the flood model's
+  domain with no modelled depth count as "none"?
+- [ ] **The hotspot threshold.** 0.66 ("medium on average") is a starting value. Nothing is rescaled, so an
+  area where nothing is high may have no hotspots.
 - [ ] **One measure for carbon.** If only the soil layer is connected, can it stand for carbon on its own?
 - [ ] **CRITIC twice.** `priority.critic_weights` and `critic.py` do the same job for different inputs.
+- [ ] **The interactive panel** (section 5.11 of the guide) needs `ipywidgets`, now in the `audit` extra and
+  in `uv.lock`. It is not kept in a saved copy of the notebook.
 
 ## 5. Bringing it into `main`
 

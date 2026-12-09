@@ -1,5 +1,5 @@
 """Figures for the notebooks: recipes, inputs, the index (L, G, M, S), classes, sensitivity, the
-project-risk flags, the opportunity space and the classes of its variables.
+project-risk flags, the opportunity space, the classes of its variables, priority and hotspots.
 
 Needs matplotlib (optional dependency). Every function returns the figure and saves it when out_path
 is given. Maps are drawn north-up on the grid's extent; grey means unknown.
@@ -438,6 +438,32 @@ def plot_flags(flags, grid: Grid, title: str, out_path: Path | None = None, boun
     return fig
 
 
+def _space_states(ax, space, grid: Grid) -> None:
+    """The state of every cell on one map, with its legend below."""
+    import matplotlib.colors as mcolors
+    import matplotlib.patches as mpatches
+
+    codes = sorted(sp.STATE)
+    ax.imshow(space.state, cmap=mcolors.ListedColormap([SPACE_COLORS[c] for c in codes]), vmin=-0.5,
+              vmax=len(codes) - 0.5, extent=grid.extent, origin="upper", interpolation="nearest")
+    shown = [c for c in codes if (space.state == c).any() and c != sp.OUTSIDE_AOI]
+    ax.legend(handles=[mpatches.Patch(facecolor=SPACE_COLORS[c], edgecolor="#999999", label=sp.STATE[c])
+                       for c in shown],
+              loc="upper center", bbox_to_anchor=(0.5, -0.08), fontsize=8, frameon=False, ncol=2)
+    kept = ", ".join(sp.class_name(c, space.k) for c in sorted(space.keep, reverse=True)) or "none"
+    ax.set_title(f"Opportunity space (suitability classes kept: {kept})", fontsize=10)
+
+
+def _hatch(ax, cells: np.ndarray, grid: Grid) -> None:
+    """Grey hatching over some cells: the mark for "not assessed" and "unknown"."""
+    import matplotlib.pyplot as plt
+
+    if cells.any() and min(cells.shape) > 1:
+        lon, lat = grid.cell_centres()
+        with plt.rc_context({"hatch.color": "#6E6E6E", "hatch.linewidth": 0.6}):
+            ax.contourf(lon, lat, cells.astype(float), levels=[0.5, 1.5], colors="none", hatches=["////"])
+
+
 def plot_space(space, grid: Grid, synthetic: bool = False, out_path: Path | None = None, boundary=None):
     """The state of every cell, and the number of warnings on the cells in the opportunity space."""
     import matplotlib.colors as mcolors
@@ -445,15 +471,7 @@ def plot_space(space, grid: Grid, synthetic: bool = False, out_path: Path | None
     import matplotlib.pyplot as plt
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5.6))
-    codes = sorted(sp.STATE)
-    ax1.imshow(space.state, cmap=mcolors.ListedColormap([SPACE_COLORS[c] for c in codes]), vmin=-0.5,
-               vmax=len(codes) - 0.5, extent=grid.extent, origin="upper", interpolation="nearest")
-    shown = [c for c in codes if (space.state == c).any() and c != sp.OUTSIDE_AOI]
-    ax1.legend(handles=[mpatches.Patch(facecolor=SPACE_COLORS[c], edgecolor="#999999", label=sp.STATE[c])
-                        for c in shown],
-               loc="upper center", bbox_to_anchor=(0.5, -0.08), fontsize=8, frameon=False, ncol=2)
-    kept = ", ".join(sp.class_name(c, space.k) for c in sorted(space.keep, reverse=True)) or "none"
-    ax1.set_title(f"Opportunity space (suitability classes kept: {kept})", fontsize=10)
+    _space_states(ax1, space, grid)
 
     n_warn = sum(r["action"] == "warn" for r in space.rules.values())
     colors = {"not in the space": SPACE_COLORS[sp.OUT_SUITABILITY],
@@ -483,7 +501,6 @@ def plot_opportunity(classified, space, grid: Grid, synthetic: bool = False, out
 
     import matplotlib.colors as mcolors
     import matplotlib.patches as mpatches
-    import matplotlib.pyplot as plt
 
     from .opportunity import LABELS, NOT_ASSESSED
 
@@ -491,16 +508,12 @@ def plot_opportunity(classified, space, grid: Grid, synthetic: bool = False, out
     fig, axes = _panels(len(shown))
     colors = [NOT_IN_SPACE_COLOR, NOT_ASSESSED_COLOR, *CONCERN_COLORS]      # codes -2, -1, 0, 1, 2, 3
     cmap = mcolors.ListedColormap(colors).with_extremes(bad="#FFFFFF")
-    lon, lat = grid.cell_centres()
     for ax, c in zip(axes, shown.values(), strict=False):
         codes = np.where(space.inside, c.classes, -2).astype(float)
         codes[space.state == sp.OUTSIDE_AOI] = np.nan
         ax.imshow(np.ma.masked_invalid(codes), cmap=cmap, vmin=-2.5, vmax=3.5, extent=grid.extent, origin="upper",
                   interpolation="nearest")
-        unknown = space.inside & (c.classes == NOT_ASSESSED)
-        if unknown.any() and min(unknown.shape) > 1:
-            with plt.rc_context({"hatch.color": "#6E6E6E", "hatch.linewidth": 0.6}):
-                ax.contourf(lon, lat, unknown.astype(float), levels=[0.5, 1.5], colors="none", hatches=["////"])
+        _hatch(ax, space.inside & (c.classes == NOT_ASSESSED), grid)
         if boundary is not None:
             draw_boundary(ax, boundary)
         ax.set_title(c.rule.label, fontsize=10, fontweight="bold")
@@ -514,4 +527,56 @@ def plot_opportunity(classified, space, grid: Grid, synthetic: bool = False, out
     fig.suptitle(_prefix(synthetic) + "What is in the opportunity space: the class of each variable",
                  fontsize=13, fontweight="bold")
     fig.tight_layout(rect=(0, 0.04, 1, 0.96))
+    return _save(fig, out_path)
+
+
+def plot_priority(space, priority, threshold: float, grid: Grid, labels: Mapping[str, str] | None = None,
+                  synthetic: bool = False, out_path: Path | None = None, boundary=None):
+    """Three maps: the opportunity space, the priority of its cells, and the cells that are hotspots.
+
+    `labels` gives the name to show for each weighted variable.
+    """
+    import textwrap
+
+    import matplotlib.colors as mcolors
+    import matplotlib.patches as mpatches
+    import matplotlib.pyplot as plt
+
+    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(19, 5.9))
+    _space_states(ax1, space, grid)
+    outside = space.state == sp.OUTSIDE_AOI
+    ramp = mcolors.LinearSegmentedColormap.from_list("concern", CONCERN_COLORS).with_extremes(bad="#FFFFFF")
+
+    under = np.where(priority.unknown, 1.0, 0.0)                   # what lies under the priority: no space, or unknown
+    under[outside] = np.nan
+    ax2.imshow(np.ma.masked_invalid(under), cmap=mcolors.ListedColormap([NOT_IN_SPACE_COLOR, NOT_ASSESSED_COLOR]),
+               vmin=-0.5, vmax=1.5, extent=grid.extent, origin="upper", interpolation="nearest")
+    shown = ax2.imshow(np.ma.masked_invalid(priority.H), cmap=ramp.with_extremes(bad=(0, 0, 0, 0)), vmin=0, vmax=1,
+                       extent=grid.extent, origin="upper", interpolation="nearest")
+    fig.colorbar(shown, ax=ax2, fraction=0.035, pad=0.02).set_label("priority: 0 all none, 1 all high", fontsize=8)
+    weights = ", ".join(f"{(labels or {}).get(v, v)} {w:.0%}" for v, w in priority.weights.items())
+    ax2.set_title("Priority of the cells in the space", fontsize=10)
+    ax2.set_xlabel(textwrap.fill(f"weights: {weights}", 70), fontsize=8)
+
+    with np.errstate(invalid="ignore"):
+        hot = priority.H >= threshold - 1e-12
+    codes = np.where(hot, 2.0, np.where(priority.unknown, 1.0, np.where(space.inside, 0.0, -1.0)))
+    codes[outside] = np.nan
+    colors = {"not in the space": NOT_IN_SPACE_COLOR, "in the space, under the threshold": CONCERN_COLORS[0],
+              "priority unknown": NOT_ASSESSED_COLOR, "hotspot": CONCERN_COLORS[3]}
+    ax3.imshow(np.ma.masked_invalid(codes), cmap=mcolors.ListedColormap(list(colors.values())).with_extremes(bad="#FFFFFF"),
+               vmin=-1.5, vmax=2.5, extent=grid.extent, origin="upper", interpolation="nearest")
+    handles = [mpatches.Patch(facecolor=c, edgecolor="#6E6E6E" if n == "priority unknown" else "#999999", label=n,
+                              hatch="////" if n == "priority unknown" else None) for n, c in colors.items()]
+    ax3.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.08), fontsize=8, frameon=False, ncol=2)
+    ax3.set_title(f"Hotspots: priority of {threshold:g} or more", fontsize=10)
+    for ax in (ax1, ax2, ax3):
+        if ax is not ax1:
+            _hatch(ax, priority.unknown, grid)
+        if boundary is not None:
+            draw_boundary(ax, boundary)
+        ax.tick_params(labelsize=7)
+    fig.suptitle(_prefix(synthetic) + "Where to start: the opportunity space, its priority and the hotspots",
+                 fontsize=12, fontweight="bold")
+    fig.tight_layout()
     return _save(fig, out_path)

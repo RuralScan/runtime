@@ -151,6 +151,18 @@ group of each country come from the method repository at the commit of `config/m
 (`scripts/pull_method.py` fetches them into `./method`). Sections 5.7 to 5.9 of the guide notebook show the
 classes on the map and how much of the space is in each.
 
+### Where to start
+
+The priority of a cell is the weighted average of the class scores of its variables (none 0, low 0.33,
+medium 0.66, high 1), with the weights the user gives in `[priority] weights` of the run file; a hotspot is
+a cell of the space whose priority reaches `[priority] threshold` (`src/nbs_runtime/hotspots.py`). A cell
+where a weighted variable is not assessed has no priority: it is unknown, never 0. Nothing is rescaled.
+The sum is done by the method's evaluator (`priority.py`, below), which is handed the class numbers; a numpy
+version of the same sum redraws the interactive panel of the guide notebook (section 5.11,
+`src/nbs_runtime/panel.py`, needs `ipywidgets`: `uv sync --extra audit`). The panel changes the four choices
+the method leaves to the user (the suitability classes of the space, the action of each risk rule, the
+weights and the threshold) and gives the lines to paste in the notebook's parameters to keep them.
+
 Contact: Diego Agudelo, d.agudelo@cgiar.org
 
 ## Accepted AI scientific effects

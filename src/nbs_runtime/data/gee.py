@@ -400,7 +400,8 @@ def _mosaic(spec: VarSpec, grid: Grid):
     """A collection stored as tiles, as one image. `blank` fills where no tile has data.
 
     `where` keeps only the images whose properties have the given values, for a collection that holds
-    several scenarios.
+    several scenarios. `without` names bands of the same tiles that flag pixels to leave out (permanent
+    water, for example): a pixel is dropped where any of them is not 0, before `blank` fills the gaps.
     """
     import ee
 
@@ -410,6 +411,9 @@ def _mosaic(spec: VarSpec, grid: Grid):
     _require_band(tiles.first(), spec.band, spec.path)
     band = tiles.select(spec.band)
     image = band.mosaic()
+    for flag in spec.params.get("without", []):
+        _require_band(tiles.first(), flag, spec.path)
+        image = image.updateMask(tiles.select(flag).mosaic().unmask(0).eq(0))
     if "blank" in spec.params:
         image = image.unmask(spec.params["blank"])
     return image.setDefaultProjection(band.first().projection())      # a mosaic forgets its pixel grid

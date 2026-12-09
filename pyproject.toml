@@ -16,8 +16,9 @@ gee = ["earthengine-api", "xee", "xarray"]
 zarr = ["xarray", "zarr", "fsspec", "aiohttp", "rasterio"]
 hf  = ["huggingface_hub"]
 viz = ["matplotlib"]
+panel = ["matplotlib", "ipywidgets"]   # the interactive panel of the guide notebook
 
-audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray", "zarr", "fsspec", "aiohttp"]
+audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray", "zarr", "fsspec", "aiohttp", "ipywidgets"]
 
 [dependency-groups]
 dev = ["pytest", "ruff", "ty", "numpy", "ipykernel"]

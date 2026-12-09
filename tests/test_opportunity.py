@@ -154,7 +154,7 @@ def test_limits_applied_to_pixels_give_the_part_of_the_cell_in_each_class(rules,
     under = {0.09: 0.70, 1.0: 0.90, 3.0: 0.98}
 
     def fake(spec, ctx, *, above=None, below=None, curve=None):
-        assert spec.id == "flood_hazard" and above is None            # "from 0.09" asks for the share under it
+        assert spec.id == "flood_hazard_land" and above is None       # "from 0.09" asks for the share under it
         return VariableData(spec, np.full(GRID.shape, under[below]), "test")
 
     monkeypatch.setattr(opp, "load_variable", fake)

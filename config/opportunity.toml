@@ -34,13 +34,14 @@ below_low = "none"
 status = "approved 6 December 2026"
 decision = "priority/research/2026-12-06-agricultural-drought-frequency.md"
 
-# The same layer as the project-risk rule. It reads 0 m where the flood model has no depth, so the part of
-# a cell under 0.09 m is "not flooded or not modelled": it is left not assessed, as the decision asks.
+# The flood map of the project-risk rule, without permanent water and the depths its producer flags. It
+# reads 0 m where the model has no flood, so the part of a cell under 0.09 m is "dry or not modelled": it
+# is left not assessed, as the decision asks.
 [flood_hazard]
 label = "Flooding"
 measure = "Depth of a 1-in-20-year river flood"
 unit = "m"
-layer = "flood_hazard"
+layer = "flood_hazard_land"
 low = ">= 0.09"
 medium = ">= 1"
 high = ">= 3"
@@ -48,7 +49,7 @@ below_low = "not assessed"
 min_share = 0.1
 status = "approved 8 December 2026"
 decision = "priority/research/2026-11-25-flood-hazard-classes.md"
-note = "Permanent water is not masked yet, so rivers and lakes count as flooded. Dry land cannot be confirmed with this layer, so no cell is ever 'none'."
+note = "Dry land cannot be confirmed with this map, so no cell is ever 'none': a cell is not assessed unless at least a tenth of it floods."
 
 [soil_erosion_risk]
 label = "Soil erosion"
