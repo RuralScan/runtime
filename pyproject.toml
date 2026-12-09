@@ -26,6 +26,9 @@ dev = ["pytest", "ruff", "ty", "numpy", "ipykernel"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+nbs_runtime = ["priority_contract.json", "priority_pin.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
