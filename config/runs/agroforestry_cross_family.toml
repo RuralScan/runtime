@@ -38,6 +38,10 @@ edges = []                  # empty: the classes are quantiles of this area (the
                             # can replace the action of a rule: exclude | warn | ignore
 actions = {}                # e.g. { protected_area_status = "exclude", volcano_hazard = "ignore" }
 
+[opportunity]               # the classes of the nine opportunity variables are in config/opportunity.toml
+country = "HTI"             # three-letter code: the poverty limits depend on the country's income group.
+                            # When [aoi] is an official boundary, its country is used instead.
+
 [sensitivity]
 n_draws = 300               # Dirichlet draws of the modulating weights
 concentration = 50.0        # larger keeps the draws closer to the weights used

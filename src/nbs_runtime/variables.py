@@ -19,7 +19,7 @@ from typing import Any
 
 from . import units
 
-GROUPS = ("Climate variables", "Soil", "Terrain and land", "Project risk")
+GROUPS = ("Climate variables", "Soil", "Terrain and land", "Project risk", "Opportunity space")
 
 # where a variable is read from
 GEE = "gee"      # an Earth Engine asset
@@ -33,6 +33,8 @@ LAND_COVER_LABELS = {
     90: "Herbaceous wetland", 95: "Mangroves", 100: "Moss and lichen",
 }
 LANDSLIDE_LABELS = {1: "Very low", 2: "Low", 3: "Medium", 4: "High"}
+WATER_STRESS_LABELS = {-1: "Arid and low water use", 0: "Low", 1: "Low to medium", 2: "Medium to high",
+                       3: "High", 4: "Extremely high"}
 DRAINAGE_LABELS = {
     1: "E: excessively drained", 2: "SE: somewhat excessively", 3: "W: well drained",
     4: "MW: moderately well", 5: "I: imperfectly drained", 6: "P: poorly drained", 7: "VP: very poorly drained",
@@ -216,6 +218,20 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "kind": "categorical",
         "plausible": (1.0, 4.0),
         "class_labels": LANDSLIDE_LABELS,
+    },
+    "rural_poverty": {
+        "group": "Opportunity space",
+        "subgroup": "People",
+        "cmap": "YlOrRd",
+        "plausible": (0.0, 100.0),
+    },
+    "water_stress": {
+        "group": "Opportunity space",
+        "subgroup": "Water",
+        "cmap": "YlGnBu",
+        "kind": "categorical",
+        "plausible": (-1.0, 4.0),
+        "class_labels": WATER_STRESS_LABELS,
     },
 }
 

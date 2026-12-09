@@ -55,3 +55,21 @@ def test_cache_key_follows_the_grid_and_the_assets(tmp_path):
 def test_refresh_ignores_what_is_stored(tmp_path):
     LayerCache(tmp_path, GRID, gee.ASSET_IDS).put("slope", {"slope": np.ones((2, 2))})
     assert LayerCache(tmp_path, GRID, gee.ASSET_IDS, refresh=True).get("slope") is None
+
+
+def test_a_new_folder_adopts_the_layers_that_are_still_valid(tmp_path):
+    grid = Grid.from_bbox((-72.5, 18.5, -72.4, 18.6), 5000)
+    old = LayerCache(tmp_path, grid, {"slope": "USGS/SRTMGL1_003 elevation", "ndvi": "MODIS 2024"})
+    old.put("slope", {"slope": np.full(grid.shape, 7.0)})
+    old.put("ndvi_2024", {"v": np.full(grid.shape, 0.5)})
+
+    added = LayerCache(tmp_path, grid, {**old.assets, "water_stress": "WRI bws_cat"})   # a variable was added
+    assert added.dir != old.dir and added.adopt() == ["slope", "ndvi_2024"]
+    assert added.get("slope")["slope"][0, 0] == 7.0 and set(added.summary()["layers"]) == {"slope", "ndvi_2024"}
+    assert added.adopt() == []                                                        # nothing left to bring in
+
+    changed = LayerCache(tmp_path, grid, {"slope": "USGS/SRTMGL1_003 elevation", "ndvi": "MODIS 2025"})
+    assert changed.adopt() == [] and changed.get("slope") is None                     # an asset changed: start again
+    other_grid = LayerCache(tmp_path, Grid.from_bbox((-72.5, 18.5, -72.4, 18.6), 1000), old.assets)
+    assert other_grid.adopt() == []
+    assert LayerCache(tmp_path, grid, {**old.assets, "x": "y"}, refresh=True).adopt() == []

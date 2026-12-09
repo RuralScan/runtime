@@ -244,3 +244,32 @@ derive = "dry_year_share"
 dry_year = 10
 first_year = 1991
 last_year = 2020
+
+# ---- Opportunity space ----
+# What describes the land of the opportunity space. How each is put into classes is in
+# config/opportunity.toml, which also reads heat and river flood from the layers above.
+
+# One value per survey area of the Global Subnational Poverty Atlas. The area outlines are a ZIP of
+# 109 MB, downloaded once into cache/files/. The values are the ones the method repository used to set
+# the classes (the atlas's "Data 2024" sheet, poor300_ln x 100): `uv run python scripts/pull_method.py`
+# brings them. A place outside every area, or in an area without a value, has no data.
+[rural_poverty]
+label = "People living on less than $3 a day"
+source = "https://datacatalogfiles.worldbank.org/ddh-published/0042041/DR0095593/GSAP_AM26_2023.ZIP"
+dataset = "World Bank Global Subnational Poverty Atlas, Fall 2026 (lined up to 2024)"
+unit = "% of population"
+derive = "area_values"
+layer = "GSAP_AM26_2023"       # the shapefile inside the ZIP
+key = "geo_code"               # the field that names each area
+values = "method/priority/classifications/reference_samples.csv"    # its columns area_id and value
+
+# One category per sub-basin: -1 arid and low water use, 0 low, 1 low to medium, 2 medium to high,
+# 3 high, 4 extremely high, -9999 no data. Basins are large, so they are drawn at 250 m.
+[water_stress]
+label = "Baseline water stress category"
+source = "gee:WRI/Aqueduct_Water_Risk/V4/baseline_annual"
+band = "bws_cat"
+dataset = "WRI Aqueduct 4.0, baseline annual"
+unit = "category"
+derive = "polygon_value"
+draw_m = 250

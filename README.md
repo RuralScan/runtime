@@ -35,6 +35,7 @@ has no role in `config/roles.toml` or no table in `config/variables.toml` is lef
 ```bash
 uv sync                                                   # runtime and dev tools
 uv run python scripts/pull_evidence.py                    # the curves, into ./evidence (again after changing config/evidence.toml)
+uv run python scripts/pull_method.py                      # the poverty values and income groups, into ./method (config/method.toml)
 uv run pytest                                             # tests
 uv run ruff check .                                       # lint
 uv run python scripts/demo_suitability.py --png demo.png  # the whole index on synthetic layers, no Earth Engine
@@ -136,6 +137,19 @@ the limits stay in `config/project_risk.toml`, shared by every run. Every cell g
 class, by suitability or by risk) or unknown (suitability not evaluated, or an excluding rule with no data
 there). Unknown is never counted as in or as out. Sections 4 and 5 of the guide notebook map the flags and
 the space and add up its area. What is still to be agreed is listed in `docs/OPEN_DECISIONS.md`.
+
+### What is in the space
+
+Nine variables describe the land of the space: drought, flooding, soil erosion, heat, poverty, food
+insecurity, biodiversity, carbon and water stress. Each is put into four classes (none or very little, low,
+medium, high) with the limits agreed in RuralScan/method, written in `config/opportunity.toml` together with
+the layer each one reads (`src/nbs_runtime/opportunity.py`). The limits are applied to a layer's own pixels
+where it has them, and a cell takes the most common class of its assessed part. A place without data, and a
+variable whose data is not connected yet, are "not assessed", never "none". Today flooding, heat, poverty
+and water stress have data; the other five say what they are waiting for. The poverty values and the income
+group of each country come from the method repository at the commit of `config/method.toml`
+(`scripts/pull_method.py` fetches them into `./method`). Sections 5.7 to 5.9 of the guide notebook show the
+classes on the map and how much of the space is in each.
 
 Contact: Diego Agudelo, d.agudelo@cgiar.org
 

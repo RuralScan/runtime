@@ -57,6 +57,11 @@ class ProjectRiskSpec:
 
 
 @dataclass(frozen=True)
+class OpportunitySpec:
+    country: str = ""                    # ISO3 code, for limits that depend on the country. An admin AOI says it itself
+
+
+@dataclass(frozen=True)
 class SensitivitySpec:
     n_draws: int = 300                   # Dirichlet draws of the modulating weights
     concentration: float = 50.0          # larger keeps the draws closer to the weights used
@@ -77,6 +82,7 @@ class RunConfig:
     eligibility: EligibilitySpec = field(default_factory=EligibilitySpec)
     space: SpaceSpec = field(default_factory=SpaceSpec)
     project_risk: ProjectRiskSpec = field(default_factory=ProjectRiskSpec)
+    opportunity: OpportunitySpec = field(default_factory=OpportunitySpec)
     sensitivity: SensitivitySpec = field(default_factory=SensitivitySpec)
     data: DataSpec = field(default_factory=DataSpec)
 
@@ -89,7 +95,7 @@ class RunConfig:
             raise ValueError(f"unknown config section(s): {sorted(unknown)}")
         kw: dict[str, Any] = {}
         for name, sub in (("run", RunSpec), ("grid", GridSpec), ("sensitivity", SensitivitySpec),
-                          ("project_risk", ProjectRiskSpec)):
+                          ("project_risk", ProjectRiskSpec), ("opportunity", OpportunitySpec)):
             if name in d:
                 kw[name] = _build(sub, d[name], name)
         if "space" in d:
@@ -122,6 +128,10 @@ class RunConfig:
     def load(cls, path: Path | str, overrides: dict[str, Any] | None = None) -> RunConfig:
         raw = tomllib.loads(Path(path).read_text(encoding="utf-8"))
         return cls.from_dict(_merge(raw, overrides or {}))
+
+    def country(self) -> str:
+        """The country of the run (ISO3): that of an official boundary, else the one under [opportunity], else ""."""
+        return ((self.aoi.admin_code or "")[:3] or self.opportunity.country).upper()
 
     # ---- output ----
     def to_dict(self) -> dict[str, Any]:
@@ -170,6 +180,8 @@ class RunConfig:
         if sp.edges and (len(sp.edges) != sp.n_classes + 1 or any(b <= a for a, b in zip(sp.edges, sp.edges[1:])) or
                          not 0 <= sp.edges[0] <= sp.edges[-1] <= 1):
             problems.append(f"space.edges must be {sp.n_classes + 1} increasing scores from 0 to 1, or empty")
+        if self.opportunity.country and not (len(self.opportunity.country) == 3 and self.opportunity.country.isalpha()):
+            problems.append(f"opportunity.country must be a three-letter country code; got {self.opportunity.country!r}")
         bad = {v: a for v, a in self.project_risk.actions.items() if a not in ACTIONS}
         if bad:
             problems.append(f"project_risk.actions must be one of {ACTIONS}; got {bad}")

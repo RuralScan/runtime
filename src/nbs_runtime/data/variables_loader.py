@@ -5,6 +5,7 @@ read. Made-up arrays exist only for offline tests and are labelled as synthetic 
 """
 from __future__ import annotations
 
+import csv
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -128,6 +129,21 @@ def _points_within(spec: VarSpec, ctx: LoadContext) -> VariableData:
     return VariableData(spec, hf.points_within_km(spec.path, ctx.grid, spec.params["radius_km"]), "remote")
 
 
+def _area_values(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    """Areas that each have one value in a table: every cell gets the value of the area at its centre."""
+    p = spec.params
+    table = gee.REPO_ROOT / p["values"]
+    if not table.exists():
+        raise FileNotFoundError(f"{p['values']} is missing: run `uv run python scripts/pull_method.py`")
+    with open(table, newline="", encoding="utf-8") as f:
+        values = {row["area_id"]: float(row["value"]) for row in csv.DictReader(f)}
+    remote = spec.path.startswith(hf.REMOTE_PREFIXES)
+    polygons = hf.fetch_once(spec.path) if remote else spec.path
+    on_grid, matched = hf.area_values_to_grid(polygons, p["key"], values, ctx.grid, p.get("layer"))
+    return VariableData(spec, on_grid * spec.scale, "remote (cache/files)" if remote else "local",
+                        [f"{matched} areas with a value over this grid"])
+
+
 def _zarr(spec: VarSpec, ctx: LoadContext) -> VariableData:
     name = _cache_name(spec)
     fetch = lambda: {"v": zarr_store.STEPS[spec.derive](spec, ctx.grid)}
@@ -145,11 +161,16 @@ def _cache_name(spec: VarSpec, extra: str = "") -> str:
 _STEPS = {
     "slope": _slope, "soilgrids_0_30": _soilgrids_0_30, "class_shares": _class_shares,
     "hwsd_drainage": _hwsd_drainage, "distance_to_lines": _distance_to_lines,
-    "events_within": _events_within, "points_within": _points_within,
+    "events_within": _events_within, "points_within": _points_within, "area_values": _area_values,
     **dict.fromkeys(zarr_store.STEPS, _zarr),
 }
 _SOURCES = {FILE: _file, GEE: _gee}
 STEP_NAMES = {*_STEPS, *gee.IMAGE_STEPS}        # includes None: read the source as it is
+
+
+def keeps_its_pixels(spec: VarSpec) -> bool:
+    """Whether limits can be applied to the variable's own pixels: an Earth Engine image, or a raster read as it is."""
+    return (spec.source == GEE and spec.derive in gee.IMAGE_STEPS) or (spec.source == FILE and spec.derive is None)
 
 
 def load_variable(spec: VarSpec, ctx: LoadContext, *, above: float | None = None, below: float | None = None,
@@ -170,10 +191,8 @@ def load_variable(spec: VarSpec, ctx: LoadContext, *, above: float | None = None
             raise ValueError(f"unknown derive step {spec.derive!r}; the steps are {', '.join(sorted(STEP_NAMES - {None}))}")
         if not settings:
             data = _STEPS.get(spec.derive, _SOURCES[spec.source])(spec, ctx)
-        elif spec.source == GEE and spec.derive in gee.IMAGE_STEPS:
-            data = _gee(spec, ctx, settings)
-        elif spec.source == FILE and spec.derive is None:
-            data = _file(spec, ctx, settings)
+        elif keeps_its_pixels(spec):
+            data = _SOURCES[spec.source](spec, ctx, settings)
         else:
             data = _STEPS[spec.derive](spec, ctx)
             data.values = per_pixel.on_array(data.values, **settings)

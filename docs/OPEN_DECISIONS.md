@@ -28,8 +28,8 @@ can settle it. Each item says what the code does today and where to change it. T
   risk removes land. The table in section 5.4 of the guide shows what each rule would remove. To agree: which
   rules exclude, and their limits.
 - [ ] **`blank = 0` on the flood and fire layers.** Where the source has no data the layer reads 0 (no flood),
-  so those rules are never unknown. That suits the risk screen. The flood variable of the opportunity classes
-  needs "no data = not assessed", so the same layer cannot serve both as it is.
+  so those rules are never unknown. That suits the risk screen. The opportunity classes read the same flood
+  layer and leave everything under 0.09 m not assessed, so "no data" is never called dry there.
 - [ ] **Two meanings for `drought_hazard` and `heat_stress_hazard`.** In `config/variables.toml` they are the
   risk layers (rain in a 1-in-10 dry year from CHIRPS; days over 35 °C). The opportunity classes use the same
   names for other measures (share of years with crop stress from FAO ASI; days over 35 °C with other limits).
@@ -44,36 +44,65 @@ can settle it. Each item says what the code does today and where to change it. T
 - [ ] **Unknown on the flag maps.** `viz.plot_flags` now draws "no data" in dark grey; it was almost the same
   grey as "not flagged".
 
-## 3. Opportunity classes and priority (next step)
+## 3. Opportunity variables
 
-- [ ] **Rules that exist only as text.** `method/priority/classifications/rules.json` holds poverty, erosion,
-  water stress and chronic food insecurity. Drought, heat, flood, biodiversity (the larger of two classes),
-  carbon and acute food insecurity are approved in research notes only, and every rule is marked
-  `runtime_ready = false`. Until they are in `rules.json`, the runtime has to copy them, with a reference.
-- [ ] **Pull requests in RuralScan/method that are not in `main` yet** (8 December): #153 (soil carbon),
-  #154 (flood classes) and #155 (heat classes).
+Four of the nine have data and are classified: flooding, heat, poverty and water stress. The rules are in
+`config/opportunity.toml`, each with the record of its decision in RuralScan/method.
+
+- [ ] **One class per cell.** The limits are applied to a layer's own pixels, and the cell takes the most
+  common class of its assessed part; a tie goes to the higher class. A cell needs `min_share` of its area
+  assessed: 0.5 by default, 0.1 for flooding (a flood rarely covers half of a 1 km cell). Other readings: the
+  highest class that covers a minimum share, or keep the shares and never reduce them to one class. Code:
+  `opportunity.cell_classes`.
+- [ ] **Flooding reads the project-risk layer** (`flood_hazard`, with `blank = 0`). The part of a cell under
+  0.09 m is left not assessed, as the decision asks, so no cell is ever "none". Permanent water and flagged
+  spurious depths are not masked yet: rivers and lakes count as flooded until the layer leaves them out.
+- [ ] **Heat.** The classes are approved in method pull request #155, which is not in `main`. The layer
+  counts a day without data as not hot, so "none" is not checked against a complete record.
+- [ ] **Poverty.** The values are read from `reference_samples.csv` of the method files (the same numbers as
+  the atlas workbook, which would need an Excel reader) and joined by `geo_code` to the atlas's own area
+  outlines. The limits follow the income group of the country, which the run names (`[opportunity] country`)
+  unless its AOI is an official boundary. With a box that crosses a border, the neighbour's areas get this
+  country's limits. Is that table meant to be read this way?
+- [ ] **Rules written in two places.** `rules.json` holds poverty, erosion, water stress and chronic food
+  insecurity; drought, heat, flood, biodiversity, carbon and acute food insecurity are approved in research
+  notes only. All nine are copied into `config/opportunity.toml`, and a test compares the copies with
+  `rules.json` where it has them. Every rule is still `runtime_ready = false`, so results are provisional.
+- [ ] **Five variables without data.** Drought: FAO serves one image per year and no loader reads them.
+  Soil erosion: the GloSEM raster is downloaded by hand, and which product (100 m cropland only, or 25 km)
+  is open. Food insecurity: the IPC outlines of Haiti are incomplete. Biodiversity: the Key Biodiversity
+  Area outlines are not available. Carbon: the soil and woody layers are not connected, their combination
+  is a proposal, and method pull request #153 is not in `main`. Who connects each one?
+- [ ] **Names.** `food_insecurity` is not in VONT. The catalog has a fifth group, "Opportunity space", with
+  `rural_poverty` and `water_stress`.
+- [ ] **Method files in CI.** They are pinned in `config/method.toml` and fetched by `scripts/pull_method.py`.
+  CI does not fetch them, so the test that compares limits with `rules.json` is skipped there.
+
+## 4. Priority and hotspots (next step)
+
 - [ ] **What the evaluator accepts.** `priority.py` takes three upper-inclusive limits or terciles. Several
-  approved rules need more: classes that are categories (water stress, IPC phase), lower-inclusive limits
-  (heat), no "none" class (poverty, carbon), the larger of two classes (biodiversity).
-- [ ] **Flood: what counts as "confirmed dry".** In the Haiti test window no cell was confirmed dry, so
-  everything without water was "not assessed".
-- [ ] **From pixels to one class per cell.** Classify at the layer's own resolution and then take the largest
-  share, or classify the cell average?
+  approved rules need more: categories (water stress, IPC phase), lower-inclusive limits (heat, flood), no
+  "none" class (poverty, carbon), the larger of two classes (biodiversity). Plan: the runtime classifies, and
+  hands the evaluator the class numbers 0 to 3 with a rule that leaves them as they are. Is that an accepted
+  use of the evaluator?
 - [ ] **Weights and the hotspot threshold.** The method gives no default weights; the user chooses both. Is a
   preset needed for the first view?
+- [ ] **A variable that is not assessed.** A cell is unknown if a variable with a weight is not assessed
+  there. With five variables without data, they can only take weight 0 for now.
+- [ ] **One measure for carbon.** If only the soil layer is connected, can it stand for carbon on its own?
 - [ ] **CRITIC twice.** `priority.critic_weights` and `critic.py` do the same job for different inputs.
-- [ ] **Data not available yet:** KBA polygons (access), IPC geometry for Haiti, how soil and woody carbon
-  combine, which erosion source (100 m cropland only, or 25 km).
-- [ ] **Names:** `food_insecurity` and the component layers (soil carbon, woody carbon, BII, distance to a
-  KBA) are not in VONT.
 
-## 4. Bringing it into `main`
+## 5. Bringing it into `main`
 
 - [ ] **One pull request or three.** `feat/integrated-pipeline` holds the suitability work, project risk
-  (pull request #15) and the priority evaluator (pull request #11), merged, plus the opportunity space.
+  (pull request #15) and the priority evaluator (pull request #11), merged, plus the opportunity space and
+  its variables.
 - [ ] **Windows.** `.gitattributes` keeps `priority_contract.json` byte-exact (its checksum failed on a
   Windows checkout). `test_symlink_rejected` fails on Windows without the privilege to create symlinks.
 - [ ] **Changes outside the opportunity space, to confirm:** the audit test no longer assumes a single
   family in the evidence checkout; the synthetic hazard layers have ranges that flag part of the area; the
   classes of section 3.12 of the guide are now the four of the method (they were five).
+- [ ] **The layer cache.** Adding an Earth Engine variable to the catalog starts a new cache folder.
+  `LayerCache.adopt` now brings in the layers of the older folders that are still defined the same way, so
+  they are not downloaded again.
 - [ ] **Licences before sharing outputs:** BII and IPC are non-commercial; KBA restricts derived products.

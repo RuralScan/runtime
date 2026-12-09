@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from . import units
+from .opportunity import read_rules
 from .recipes import RECIPES_ROOT, ROLES_PATH, Family, RecipeError, evidence_problems, load_family
 from .runconfig import RunConfig
 from .space import class_name
@@ -127,3 +128,12 @@ def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
         kept = ", ".join(class_name(c, sp.n_classes) for c in sorted(sp.keep))
         p.warnings.append(f"space: the {sp.n_classes} suitability classes are quantiles of this area, so the "
                           f"classes kept ({kept}) are the best land here, not an absolute level")
+    try:
+        variables = read_rules(cfg.country())
+    except (OSError, ValueError) as e:
+        p.holds.append(f"opportunity: {e}")
+        return
+    waiting = [r.label for r in variables.values() if not r.ready]
+    if waiting:
+        p.warnings.append(f"opportunity: {len(variables) - len(waiting)} of {len(variables)} variables can be "
+                          f"classified; not assessed in this run: {', '.join(waiting)}")

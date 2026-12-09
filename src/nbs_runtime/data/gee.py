@@ -65,8 +65,8 @@ def _asset_scale_m(path: str, band: str | None) -> float:
 
 def native_m(spec: VarSpec) -> float:
     """Native pixel size of a variable's source in metres, asked from Earth Engine."""
-    if spec.derive == "polygon_share":        # polygons have no pixels, so they are drawn at a fixed size
-        return POLYGON_DRAW_M
+    if spec.derive in ("polygon_share", "polygon_value"):     # polygons have no pixels: they are drawn at a fixed size
+        return float(spec.params.get("draw_m", POLYGON_DRAW_M))
     return _asset_scale_m(spec.path, spec.band)
 
 
@@ -386,6 +386,16 @@ def _polygon_share(spec: VarSpec, grid: Grid):
             .setDefaultProjection(ee.Projection("EPSG:4326").atScale(native_m(spec))))
 
 
+def _polygon_value(spec: VarSpec, grid: Grid):
+    """The number each polygon of a table carries in the field `band`. Outside the polygons there is no data."""
+    import ee
+
+    polygons = (ee.FeatureCollection(spec.path).filterBounds(ee.Geometry.Rectangle(list(grid.bbox)))
+                .filter(ee.Filter.notNull([spec.band])))
+    return (ee.Image().float().paint(polygons, spec.band)
+            .setDefaultProjection(ee.Projection("EPSG:4326").atScale(native_m(spec))))
+
+
 def _mosaic(spec: VarSpec, grid: Grid):
     """A collection stored as tiles, as one image. `blank` fills where no tile has data.
 
@@ -425,7 +435,7 @@ def _burned_share(spec: VarSpec, grid: Grid):
 
 IMAGE_STEPS = {None: _plain, "slope": _slope, "annual_composite": _annual_composite,
                "annual_median": _annual_median, "polygon_share": _polygon_share,
-               "mosaic": _mosaic, "burned_share": _burned_share}
+               "polygon_value": _polygon_value, "mosaic": _mosaic, "burned_share": _burned_share}
 
 
 def load_gee_image(spec: VarSpec, grid: Grid, settings: Mapping | None = None, **kw) -> np.ndarray:

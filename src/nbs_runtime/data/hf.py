@@ -26,6 +26,7 @@ from .. import per_pixel
 from ..grid import Grid
 
 DEFAULT_REPO = "dagudelo30/nbs-ruralscan-data"
+FILES_DIR = Path(__file__).resolve().parents[3] / "cache" / "files"      # whole files downloaded once
 HF_PREFIX = "hf://datasets/"
 REMOTE_PREFIXES = ("s3://", "gs://", "az://", "http://", "https://")
 
@@ -353,3 +354,40 @@ def road_distance_km(shapefile: Path | str, grid: Grid, pad_deg: float = 0.5,
     tree = STRtree(roads_m.geometry.values)
     _, dist = tree.query_nearest(_cell_centres_m(grid, epsg), return_distance=True, all_matches=False)
     return (np.asarray(dist, dtype=float) / 1000.0).reshape(grid.shape)
+
+
+def fetch_once(url: str, folder: Path | str = FILES_DIR) -> Path:
+    """Download a file the first time it is asked for, and return where it is kept (cache/files/)."""
+    import urllib.parse
+    import urllib.request
+
+    target = Path(folder) / Path(urllib.parse.unquote(urllib.parse.urlparse(url).path)).name
+    if not target.exists():
+        print(f"  downloading {target.name} into {target.parent} (once)")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp, _ = urllib.request.urlretrieve(url, target.with_name(target.name + ".tmp"))
+        Path(tmp).replace(target)                                # never leave a half-written file
+    return target
+
+
+def area_values_to_grid(polygons: Path | str, key: str, values: Mapping[str, float], grid: Grid,
+                        layer: str | None = None) -> tuple[np.ndarray, int]:
+    """Each cell gets the value of the area that holds its centre, and how many areas had a value.
+
+    `polygons` is a vector file (a ZIP with a shapefile works), `key` the field that names each area and
+    `values` {area name: value}. A cell outside every area, or in an area without a value, stays NaN: it is
+    never filled from a neighbour.
+    """
+    import geopandas as gpd
+    from rasterio.features import rasterize
+    from rasterio.transform import Affine
+
+    if str(polygons).lower().endswith(".zip"):                   # said outright: GDAL only guesses a lower-case .zip
+        polygons = "/vsizip/" + Path(polygons).as_posix()
+    areas = gpd.read_file(polygons, layer=layer, bbox=tuple(grid.bbox), columns=[key])
+    areas = areas[areas[key].isin(values) & ~areas.geometry.isna()]
+    out = np.full(grid.shape, np.nan)                            # float64: a value on a class limit must stay on it
+    if len(areas):
+        rasterize(((geometry, float(values[name])) for geometry, name in zip(areas.geometry, areas[key], strict=True)),
+                  out=out, transform=Affine(*grid.crs_transform))
+    return out, len(areas)

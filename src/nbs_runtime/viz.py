@@ -1,5 +1,5 @@
 """Figures for the notebooks: recipes, inputs, the index (L, G, M, S), classes, sensitivity, the
-project-risk flags and the opportunity space.
+project-risk flags, the opportunity space and the classes of its variables.
 
 Needs matplotlib (optional dependency). Every function returns the figure and saves it when out_path
 is given. Maps are drawn north-up on the grid's extent; grey means unknown.
@@ -22,6 +22,10 @@ STATUS_COLORS = {0: "#1F8A70", 1: "#C3CCD2", 2: "#8C8C8C", 3: "#E6A23C", 4: "#B2
 SPACE_COLORS = {sp.IN: "#17639A", sp.OUT_CLASS: "#86B7E6", sp.OUT_SUITABILITY: "#E8E8E8", sp.OUT_RISK: "#C8423B",
                 sp.UNKNOWN_SUITABILITY: "#8A8A8A", sp.UNKNOWN_RISK: "#EDA621", sp.OUTSIDE_AOI: "#FFFFFF"}
 WARNING_COLORS = ["#17639A", "#EDA621", "#C2690F", "#763800"]      # 0, 1, 2, 3 or more warnings
+# One hue from light to dark for none, low, medium and high. "Not assessed" is hatched as well as grey,
+# because a mid grey alone is too close to the middle classes.
+CONCERN_COLORS = ["#BFA9DB", "#9470C0", "#65399A", "#36125E"]
+NOT_ASSESSED_COLOR, NOT_IN_SPACE_COLOR = "#D0D0D0", "#F2F2F2"
 
 
 def _save(fig, out_path):
@@ -469,4 +473,45 @@ def plot_space(space, grid: Grid, synthetic: bool = False, out_path: Path | None
     fig.suptitle(_prefix(synthetic) + "Opportunity space: suitability classes kept, minus project-risk exclusions",
                  fontsize=12, fontweight="bold")
     fig.tight_layout()
+    return _save(fig, out_path)
+
+
+def plot_opportunity(classified, space, grid: Grid, synthetic: bool = False, out_path: Path | None = None,
+                     boundary=None):
+    """One map per assessed variable: the class of each cell of the opportunity space."""
+    import textwrap
+
+    import matplotlib.colors as mcolors
+    import matplotlib.patches as mpatches
+    import matplotlib.pyplot as plt
+
+    from .opportunity import LABELS, NOT_ASSESSED
+
+    shown = {v: c for v, c in classified.items() if c.assessed}
+    fig, axes = _panels(len(shown))
+    colors = [NOT_IN_SPACE_COLOR, NOT_ASSESSED_COLOR, *CONCERN_COLORS]      # codes -2, -1, 0, 1, 2, 3
+    cmap = mcolors.ListedColormap(colors).with_extremes(bad="#FFFFFF")
+    lon, lat = grid.cell_centres()
+    for ax, c in zip(axes, shown.values(), strict=False):
+        codes = np.where(space.inside, c.classes, -2).astype(float)
+        codes[space.state == sp.OUTSIDE_AOI] = np.nan
+        ax.imshow(np.ma.masked_invalid(codes), cmap=cmap, vmin=-2.5, vmax=3.5, extent=grid.extent, origin="upper",
+                  interpolation="nearest")
+        unknown = space.inside & (c.classes == NOT_ASSESSED)
+        if unknown.any() and min(unknown.shape) > 1:
+            with plt.rc_context({"hatch.color": "#6E6E6E", "hatch.linewidth": 0.6}):
+                ax.contourf(lon, lat, unknown.astype(float), levels=[0.5, 1.5], colors="none", hatches=["////"])
+        if boundary is not None:
+            draw_boundary(ax, boundary)
+        ax.set_title(c.rule.label, fontsize=10, fontweight="bold")
+        ax.set_xlabel(textwrap.fill(c.rule.measure, 64), fontsize=8)
+        ax.tick_params(labelsize=7)
+    handles = [mpatches.Patch(facecolor=color, edgecolor="#999999", label=LABELS[code])
+               for code, color in zip(range(4), CONCERN_COLORS, strict=True)]
+    handles.append(mpatches.Patch(facecolor=NOT_ASSESSED_COLOR, edgecolor="#6E6E6E", hatch="////", label="not assessed"))
+    handles.append(mpatches.Patch(facecolor=NOT_IN_SPACE_COLOR, edgecolor="#999999", label="not in the space"))
+    fig.legend(handles=handles, loc="lower center", ncol=6, fontsize=9, frameon=False)
+    fig.suptitle(_prefix(synthetic) + "What is in the opportunity space: the class of each variable",
+                 fontsize=13, fontweight="bold")
+    fig.tight_layout(rect=(0, 0.04, 1, 0.96))
     return _save(fig, out_path)
