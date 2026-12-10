@@ -121,6 +121,21 @@ band = "treecover2000"
 dataset = "Hansen Global Forest Change (treecover2000)"
 unit = "percent"
 
+# Worthington et al. 2024, v1 (Zenodo 11283186, CC-BY-4.0): one restoration potential index per mangrove
+# unit, 0 to 1 (its readme says 0-100; the data are 0-1). Units where no restorable mangrove was lost score
+# 0. Outside every unit there is no value. Mangrove restoration suitability is this index.
+[mangrove_restoration_ease_index]
+label = "Mangrove restoration potential index"
+source = "https://zenodo.org/records/11283186/files/Mangrove_Typology_v3_Composite.zip?download=1"
+dataset = "Worthington et al. 2024, global biophysical potential for mangrove restoration, v1"
+unit = "dimensionless"
+derive = "area_values"
+folder = "Mangrove_Typology_v3_Composite"  # where the shapefile sits inside the ZIP
+key = "Type"                               # the field that names each unit
+values = "https://zenodo.org/records/11283186/files/Data%20Exports.zip?download=1"
+values_file = "Data Exports/Restoration_Index_Data.csv"
+values_columns = ["Type", "OVERALL_SCORE"]
+
 # ---- Project risk ----
 [accessibility_travel_time]
 label = "Travel time to the nearest city"

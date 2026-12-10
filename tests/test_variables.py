@@ -11,7 +11,7 @@ HF = "hf://datasets/dagudelo30/nbs-ruralscan-data/"   # the dataset the default 
 
 def test_every_variable_has_one_id_one_group_and_one_subgroup():
     ids = [v.id for v in V.CATALOG]
-    assert len(ids) == len(set(ids)) == 29
+    assert len(ids) == len(set(ids)) == 30
     assert {v.group for v in V.CATALOG} == set(V.GROUPS)
     tree = V.by_group()
     assert list(tree) == list(V.GROUPS)
