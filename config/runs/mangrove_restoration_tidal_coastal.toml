@@ -1,0 +1,60 @@
+# One file = one run. The curves it uses are in evidence/t4/curves/<nbs>/<family>/ (fetched from
+# RuralScan/evidence at the commit in config/evidence.toml by scripts/pull_evidence.py), the roles in
+# config/roles.toml and the data sources in config/variables.toml. The notebook's parameters cell can
+# override any value here.
+
+[run]
+nbs = "mangrove_restoration"
+family = "tidal_coastal"
+weights = "equal"           # equal | recipe | critic
+                            #   recipe: the curves' weights renormalised among the modulating variables. The pinned
+                            #           curves have no weight for slope and ndvi, so "recipe" is a hold for now.
+                            #   critic: computed from the data (how much each score varies and disagrees with the
+                            #           others in this area's scored cells); see src/nbs_runtime/critic.py
+outside = "evidence"        # beyond the nodes: evidence (valid_range: past a hard limit S = 0, else the end
+                            # score is held, as t4/README.md says) | unknown (not evaluated) | clamp
+
+[aoi]
+kind = "bbox"               # bbox | geojson | admin
+name = "Haiti (approximate box)"
+bbox = [-74.5, 18.0, -71.6, 20.1]   # minx, miny, maxx, maxy, EPSG:4326
+source = ""                 # where the boundary comes from; an admin AOI (World Bank boundaries) records it
+
+[grid]
+resolution_m = 1000
+
+[eligibility]
+mode = "skip"               # the index's own units say where mangroves were lost (land that is no longer mangrove);
+                            # outside them there is no value. Land cover would rule the right places out.
+classes = [95]              # unused with "skip"
+min_share = 0.5
+
+[space]
+n_classes = 4               # suitability classes above score 0: 1 low, 2 moderate, 3 high, 4 very high
+keep = [3, 4]               # the classes that form the opportunity space
+edges = []                  # empty: the classes are quantiles of this area (the same number of cells in each).
+                            # Fixed limits instead: n_classes + 1 scores, e.g. [0.0, 0.25, 0.5, 0.75, 1.0]
+
+[project_risk]              # the limits are in config/project_risk.toml, shared by every run. Here a run
+                            # can replace the action of a rule: exclude | warn | ignore
+actions = {}                # e.g. { protected_area_status = "exclude", volcano_hazard = "ignore" }
+
+[opportunity]               # the classes of the nine opportunity variables are in config/opportunity.toml
+country = "HTI"             # three-letter code: the poverty limits depend on the country's income group.
+                            # When [aoi] is an official boundary, its country is used instead.
+
+[priority]                  # where to start inside the opportunity space
+weights = {}                # how much each opportunity variable counts, e.g. { flood_hazard = 2, rural_poverty = 1 }.
+                            # Empty: every variable assessed on most of the space counts the same. The method
+                            # gives no weights: they are the user's choice.
+threshold = 0.66            # a cell is a hotspot when its priority reaches this. Priority runs from 0 (every
+                            # weighted variable "none") to 1 (all "high"); 0.66 is "medium on average". A starting value.
+
+[sensitivity]
+n_draws = 300               # Dirichlet draws of the modulating weights
+concentration = 50.0        # larger keeps the draws closer to the weights used
+seed = 20261124
+
+[data]
+order = ["local", "hf"]     # where a dataset file is looked for
+hf_mode = "stream"          # stream: read only the window over HTTP | download: whole files once

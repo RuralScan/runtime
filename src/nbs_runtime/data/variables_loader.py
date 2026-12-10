@@ -6,6 +6,8 @@ read. Made-up arrays exist only for offline tests and are labelled as synthetic 
 from __future__ import annotations
 
 import csv
+import io
+import zipfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -130,15 +132,25 @@ def _points_within(spec: VarSpec, ctx: LoadContext) -> VariableData:
 
 
 def _area_values(spec: VarSpec, ctx: LoadContext) -> VariableData:
-    """Areas that each have one value in a table: every cell gets the value of the area at its centre."""
+    """Areas that each have one value in a table: every cell gets the value of the area at its centre.
+
+    The table is a file in this repository, or `values_file` inside a ZIP to download.
+    """
     p = spec.params
-    table = gee.REPO_ROOT / p["values"]
-    if not table.exists():
-        raise FileNotFoundError(f"{p['values']} is missing: run `uv run python scripts/pull_method.py`")
-    with open(table, newline="", encoding="utf-8") as f:
-        values = {row["area_id"]: float(row["value"]) for row in csv.DictReader(f)}
+    if p["values"].startswith(hf.REMOTE_PREFIXES):
+        with zipfile.ZipFile(hf.fetch_once(p["values"])) as z:
+            text = z.read(p["values_file"]).decode("utf-8-sig")
+    else:
+        table = gee.REPO_ROOT / p["values"]
+        if not table.exists():
+            raise FileNotFoundError(f"{p['values']} is missing: run `uv run python scripts/pull_method.py`")
+        text = table.read_text(encoding="utf-8")
+    area, value = p.get("values_columns", ("area_id", "value"))
+    values = {row[area]: float(row[value]) for row in csv.DictReader(io.StringIO(text))}
     remote = spec.path.startswith(hf.REMOTE_PREFIXES)
     polygons = hf.fetch_once(spec.path) if remote else spec.path
+    if "folder" in p:                      # the shapefile sits in a folder inside the ZIP
+        polygons = f"/vsizip/{Path(polygons).as_posix()}/{p['folder']}"
     on_grid, matched = hf.area_values_to_grid(polygons, p["key"], values, ctx.grid, p.get("layer"))
     return VariableData(spec, on_grid * spec.scale, "remote (cache/files)" if remote else "local",
                         [f"{matched} areas with a value over this grid"])

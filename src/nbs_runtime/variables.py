@@ -78,6 +78,12 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "coolwarm",
         "plausible": (-15.0, 35.0),
     },
+    "mangrove_restoration_ease_index": {
+        "group": "Terrain and land",
+        "subgroup": "Land cover and vegetation",
+        "cmap": "YlGn",
+        "plausible": (0.0, 1.0),
+    },
     "temperature_only_thermal_season_mean": {
         "group": "Climate variables",
         "subgroup": "Rainfall and temperature",
