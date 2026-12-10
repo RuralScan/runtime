@@ -1,0 +1,34 @@
+{
+  "title": "RuralScan runtime: spatial computation and reproducible landscape-scoping examples",
+  "description": "The RuralScan runtime implements spatial data access, computation and reproducible examples for scoping nature-based solutions in rural landscapes. It consumes pinned methodology and evidence inputs to compute suitability and related scoping outputs. Reproducibility requires the exact runtime version, compatible method and evidence revisions, configuration and input-data provenance. Outputs support early investment scoping and do not replace site-level feasibility assessments or engineering design. MIT applies to original runtime code; third-party software and data retain their own terms.",
+  "creators": [
+    {
+      "name": "Agudelo, Diego Fernando"
+    },
+    {
+      "name": "Youngberg, Brayden"
+    },
+    {
+      "name": "Joshi, Namita"
+    },
+    {
+      "name": "Steward, Peter Richard"
+    }
+  ],
+  "keywords": [
+    "RuralScan",
+    "nature-based solutions",
+    "rural landscapes",
+    "climate adaptation",
+    "investment scoping"
+  ],
+  "language": "eng",
+  "access_right": "open",
+  "communities": [
+    {
+      "identifier": "ruralscan"
+    }
+  ],
+  "upload_type": "software",
+  "license": "mit"
+}
