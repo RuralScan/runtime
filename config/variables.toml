@@ -39,6 +39,33 @@ unit = "dimensionless"
 stored_unit = "index x 10000"
 scale = 0.0001
 
+# The warm season, from CHELSA 2.1 monthly means 1981-2010 (one file per month, {month} is 01 to 12): the
+# months are interpolated to 365 days and the days at or above `threshold` degC counted and averaged. The
+# agroforestry climate rules score these; their curves say the same threshold in `derived_from`.
+[temperature_only_thermal_season_mean]
+label = "Warm-season mean temperature"
+source = "https://os.zhdk.cloud.switch.ch/chelsav2/GLOBAL/climatologies/1981-2010/tas/CHELSA_tas_{month}_1981-2010_V.2.1.tif"
+dataset = "CHELSA 2.1, monthly mean temperature 1981-2010"
+unit = "degC"
+stored_unit = "K x 10"
+scale = 0.1
+offset = -273.15               # stored x scale + offset = degC
+derive = "thermal_season"
+output = "mean"
+threshold = 0.9
+
+[temperature_only_thermal_day_count]
+label = "Warm-season length"
+source = "https://os.zhdk.cloud.switch.ch/chelsav2/GLOBAL/climatologies/1981-2010/tas/CHELSA_tas_{month}_1981-2010_V.2.1.tif"
+dataset = "CHELSA 2.1, monthly mean temperature 1981-2010"
+unit = "days"
+stored_unit = "K x 10"
+scale = 0.1
+offset = -273.15
+derive = "thermal_season"
+output = "days"
+threshold = 0.9
+
 # ---- Soil ----
 [soil_ph]
 label = "Soil pH, 0-30 cm"
