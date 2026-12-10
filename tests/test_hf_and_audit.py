@@ -323,7 +323,8 @@ def test_summary_keeps_groups_together_and_shows_the_role_from_the_recipes():
     # the evidence checkout may hold more than one family: each adds its own role after the first
     assert by_var["annual_precipitation"]["role_in_recipes"].startswith("agroforestry/cross_family: limiting")
     assert by_var["slope"]["role_in_recipes"].startswith("agroforestry/cross_family: modulating")   # with or without w=
-    assert by_var["aridity_index"]["role_in_recipes"] == "not in any recipe"
+    assert by_var["aridity_index"]["role_in_recipes"].startswith("agroforestry/planted_silvoarable: limiting")   # a climate rule
+    assert by_var["accessibility_travel_time"]["role_in_recipes"] == "not in any recipe"
     assert all(r["origin"] == "synthetic" for r in rows)
 
 
