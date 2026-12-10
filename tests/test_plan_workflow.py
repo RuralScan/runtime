@@ -31,7 +31,6 @@ def test_the_repo_run_is_ready():
     assert p.family is not None and {r.variable for r in p.family.limiting} == {"annual_precipitation", "elevation"}
     assert any("ignored for limiting" in w for w in p.warnings)
     assert any("units: slope degrees -> percent" in w for w in p.warnings)
-    assert any("aridity_index left out" in w for w in p.warnings)
 
 
 @requires_evidence
@@ -81,11 +80,11 @@ def test_eligibility_from_dominant_class_and_unknown_land_cover():
 def test_unknown_land_cover_is_no_data_not_ineligible_and_a_hard_limit_rules_out(tmp_path):
     fam = load_family("agroforestry", "cross_family")
     lay = {"annual_precipitation": np.full(4, 900.0), "elevation": np.full(4, 800.0),     # curve units
-           "slope": np.array([5.0, 5.0, 5.0, 60.0]), "ndvi": np.full(4, 0.4),
-           "soil_ph": np.full(4, 6.5), "soil_organic_carbon": np.full(4, 1.0)}
+           "slope": np.full(4, 5.0), "ndvi": np.full(4, 0.4),
+           "soil_ph": np.array([6.5, 6.5, 6.5, 11.0]), "soil_organic_carbon": np.full(4, 1.0)}
     r = compute(fam, lay, eligible=np.array([1.0, 0.0, np.nan, 1.0]), weights="equal", outside="evidence")
-    assert list(r.status) == [SCORED, NOT_ELIGIBLE, NO_DATA, HARD_LIMIT]          # slope 60% > 35%
-    assert r.S[3] == 0.0 and r.hard_limit_counts()["slope"] == 1
+    assert list(r.status) == [SCORED, NOT_ELIGIBLE, NO_DATA, HARD_LIMIT]          # pH 11 > 10
+    assert r.S[3] == 0.0 and r.hard_limit_counts()["soil_ph"] == 1
 
 
 # ------------------------------------------------------------------ end to end, offline

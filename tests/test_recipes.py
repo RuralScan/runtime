@@ -28,8 +28,8 @@ def test_agroforestry_cross_family_from_the_evidence():
     assert set(fam.variables) == {"annual_precipitation", "elevation", "slope", "ndvi", "soil_ph",
                                   "soil_organic_carbon"}
     assert {r.variable for r in fam.limiting} == {"annual_precipitation", "elevation"}
-    assert "aridity_index" in fam.skipped and "no role" in fam.skipped["aridity_index"]
-    assert fam.recipe("slope").unit == "percent" and fam.recipe("slope").limits == (None, 35.0)
+    assert "aridity_index" not in fam.variables                  # withheld whole in the evidence (#166)
+    assert fam.recipe("slope").unit == "percent" and fam.recipe("slope").limits == (None, None)   # 35% cut withheld (#166)
     w = fam.modulating_weights("equal")
     assert set(w) == {"slope", "ndvi", "soil_ph", "soil_organic_carbon"} and sum(w.values()) == pytest.approx(1)
     if fam.unweighted:                                   # the pinned evidence gives no weight for slope and ndvi
