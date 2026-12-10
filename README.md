@@ -195,3 +195,13 @@ The separate [priority evaluator](docs/priority.md) applies explicit class rules
 aligned inputs, preserving unknown values and provenance. It includes a synthetic executable example
 and CRITIC sensitivity diagnostics. It does not change the T4 suitability notebook or supply real
 country calibrations.
+
+## Licence
+
+The code and documentation in this repository are released under the MIT licence, given in
+[LICENSE](LICENSE). Copyright (c) 2026 International Center for Tropical Agriculture (CIAT).
+
+Files pulled from [RuralScan/evidence](https://github.com/RuralScan/evidence) and
+[RuralScan/method](https://github.com/RuralScan/method) keep the licences of those repositories;
+the evidence records and compiled tables are under Creative Commons Attribution 4.0 International
+(CC BY 4.0). Datasets fetched at run time keep the terms of their providers.
