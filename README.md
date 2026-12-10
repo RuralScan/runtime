@@ -1,5 +1,7 @@
 # nbs-ruralscan-runtime
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25051716.svg)](https://doi.org/10.5281/zenodo.25051716)
+
 Runtime for **NbS Rural Scan**. It takes the suitability curves of the evidence repository (one file per
 variable: a function, its valid range and, when given, a weight; see `config/evidence.toml`) and turns them into
 suitability maps, with the uncertainty that comes with them. The methodology is approach 3 of the RuralScan MCDA methodology:
@@ -16,6 +18,13 @@ suitability maps, with the uncertainty that comes with them. The methodology is 
 Beyond the nodes of a curve (`outside = "evidence"`, the evidence repository's rule): past a hard limit in
 `valid_range` the cell is unsuitable (S = 0); elsewhere the end score is held. `outside = "unknown"` leaves those
 cells *not evaluated* instead. Missing data is never 0.
+
+## Citation and archive
+
+[All versions on Zenodo](https://doi.org/10.5281/zenodo.25051716) · [Archived release v0.0.1](https://doi.org/10.5281/zenodo.25051717) · [RuralScan Zenodo collection](https://zenodo.org/communities/ruralscan/)
+
+The DOI badge identifies this repository across all archived versions. For reproducibility,
+cite the specific version you used; the default branch may contain changes made after that release.
 
 ## Inputs
 
