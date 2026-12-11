@@ -61,7 +61,7 @@ def test_toy_family_loads(tmp_path):
     ([3, 2, 1], [0.1, 0.2, 0.3], "strictly increasing"),
     ([1, 2, 3], [0.1, 0.2], "nodes"),
     ([1, 2], [0.1, 1.2], "between 0 and 1"),
-    ([1], [0.5], "at least two nodes"),
+    ([], [], "at least one node"),
 ])
 def test_bad_functions(tmp_path, x, score, msg):
     p = write_recipe(tmp_path, "nbs", "fam", "v", x, score, weight=1)

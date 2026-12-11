@@ -102,7 +102,7 @@ def plot_curves(family, layers: Mapping[str, np.ndarray] | None = None, out_path
         ax.set_ylim(0, 1.02)
         ax.set_zorder(ax.get_zorder() + 1)
         ax.patch.set_visible(False)
-        tag = ("limiting" if role == "limiting" else
+        tag = (role if role != "modulating" else
                f"modulating, w = {w[r.variable]:.2f}" if r.variable in w else "modulating, w = ?")
         ax.set_title(f"{r.variable}\n({tag})", fontsize=10, color=color)
         ax.set_xlabel(r.unit, fontsize=8)

@@ -52,5 +52,6 @@ def test_too_cold_or_too_dry_is_ruled_out():
     fam = load_family("agroforestry", "regeneration_farmland")
     layers = {"aridity_index": np.array([0.5, 0.01, 0.5]), MEAN: np.array([20.0, 20.0, np.nan]),
               DAYS: np.array([365.0, 365.0, 0.0])}
-    r = compute(fam, layers, eligible=np.ones(3), weights="equal", outside="evidence")
+    others = tuple(v for v in fam.variables if v not in layers)       # the family's other limits
+    r = compute(fam, layers, eligible=np.ones(3), weights="equal", outside="evidence", drop=others)
     assert r.status.tolist() == [SCORED, HARD_LIMIT, HARD_LIMIT]      # fine, too dry, never warm
