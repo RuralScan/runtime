@@ -37,6 +37,7 @@ def same(a: str, b: str) -> bool:
 # (unit of the data, unit of the curve) -> (data to curve, what it does). Keys are normalised spellings.
 CONVERSIONS: dict[tuple[str, str], tuple[Callable[[np.ndarray], np.ndarray], str]] = {
     ("degrees", "percent"): (lambda v: np.tan(np.radians(v)) * 100.0, "slope: percent = tan(degrees) x 100"),
+    ("percent", "degrees"): (lambda v: np.degrees(np.arctan(v / 100.0)), "slope: degrees = atan(percent / 100)"),
     ("g/kg", "percent"): (lambda v: v / 10.0, "mass fraction: percent = g/kg / 10"),
     ("unitless", "index x 10000"): (lambda v: v * 10_000.0, "aridity index stored x 10,000"),
     ("mm/year", "mm"): (lambda v: v, "the curve's mm is an annual total"),

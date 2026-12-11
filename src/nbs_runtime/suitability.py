@@ -12,12 +12,13 @@ A family with no limiting variable has L = 1; one with no modulating variable ha
 
 With outside="evidence" (curves.py) a value past a hard limit of its curve (a number in `valid_range`) makes
 the pixel unsuitable whatever the other curves score, as the evidence repository specifies: S = 0, state
-HARD_LIMIT. With "unknown" or "clamp" no hard limit is applied.
+HARD_LIMIT. A threshold gate in gates.json is a hard limit without a curve and is applied the same way, in its
+own unit; class and expert gates are not applied. With "unknown" or "clamp" no hard limit or gate is applied.
 
 Pixel states (precedence from top to bottom):
     OUTSIDE_AOI       outside the study area (only when `inside` is given); left out of every count
     NOT_ELIGIBLE      the land cover is not eligible for this NbS
-    HARD_LIMIT        a value is past a hard limit of its curve (outside="evidence" only); S = 0
+    HARD_LIMIT        a value is past a hard limit of its curve or a gate (outside="evidence" only); S = 0
     NO_DATA           a required input (or the land cover) has no data
     OUTSIDE_EVIDENCE  a value lies outside the nodes of its curve (outside="unknown" only)
     SCORED            everything known; S can still be 0 if a curve reaches 0
@@ -30,6 +31,7 @@ from typing import Any
 
 import numpy as np
 
+from . import units
 from .critic import Critic, critic
 from .curves import beyond_limits, evaluate
 from .recipes import Family
@@ -40,7 +42,7 @@ STATUS = {
     NOT_ELIGIBLE: "not eligible (land cover)",
     NO_DATA: "not evaluated: an input has no data",
     OUTSIDE_EVIDENCE: "not evaluated: a value is outside the evidence of its curve",
-    HARD_LIMIT: "unsuitable: a value is past a hard limit of its curve",
+    HARD_LIMIT: "unsuitable: a value is past a hard limit of its curve or a gate",
     OUTSIDE_AOI: "outside the study area",
 }
 WEIGHT_MODES = ("equal", "recipe", "critic")
@@ -63,6 +65,7 @@ class Result:
     dropped: tuple[str, ...] = ()
     notes: list[str] = field(default_factory=list)
     hard: dict[str, np.ndarray] = field(default_factory=dict)   # variable -> past its hard limit (evidence)
+    gated: dict[str, np.ndarray] = field(default_factory=dict)  # gate label -> ruled out by that gate
     critic: Critic | None = None          # CRITIC diagnostics when weights = "critic"
     inside: np.ndarray | None = None      # True inside the study area (None = every cell)
 
@@ -93,6 +96,11 @@ class Result:
         """How many eligible pixels each variable puts past a hard limit (several can at once)."""
         elig = (self.G != 0) & self.in_area
         return {v: int((h & elig).sum()) for v, h in self.hard.items()}
+
+    def gate_counts(self) -> dict[str, int]:
+        """How many eligible pixels each gate rules out (several can at once)."""
+        elig = (self.G != 0) & self.in_area
+        return {name: int((h & elig).sum()) for name, h in self.gated.items()}
 
     def driver_counts(self) -> dict[str, int]:
         """How many scored pixels each limiting variable rules."""
@@ -147,6 +155,13 @@ def compute(
     z = {v: evaluate(family.recipe(v), arrays[v], outside) for v in used}
     hard = ({v: beyond_limits(arrays[v], family.recipe(v).valid_range) for v in used}
             if outside == "evidence" else {})
+    # a gate is a hard limit without a curve: applied with the curves' hard limits, skipped without its layer
+    gated = {}
+    if outside == "evidence":
+        for g in family.gates:
+            if g.variable in layers and units.converter(family.layer_unit(g.variable), g.unit):
+                x = units.convert(np.asarray(layers[g.variable], dtype=float), family.layer_unit(g.variable), g.unit)
+                gated[g.label] = beyond_limits(x, g.limits)
     lim = [r.variable for r in family.by_role("limiting", drop)]
     mod = [r.variable for r in family.by_role("modulating", drop)]
 
@@ -162,7 +177,7 @@ def compute(
     elif weights == "critic":
         # the cells that will get a score: eligible, every input known and within its evidence, no hard limit
         known = np.all([np.isfinite(z[v]) for v in used], axis=0) & ~np.isnan(G)
-        past = np.any(list(hard.values()), axis=0) if hard else np.zeros(shape, dtype=bool)
+        past = np.any([*hard.values(), *gated.values()], axis=0) if hard or gated else np.zeros(shape, dtype=bool)
         sample = (G == 1) & known & ~past & in_area
         crit = critic({v: z[v] for v in mod}, mask=sample) if mod else None
         if crit is not None and crit.weights is not None:
@@ -197,8 +212,8 @@ def compute(
     status = np.full(shape, SCORED, dtype=np.uint8)
     status[unknown] = OUTSIDE_EVIDENCE
     status[nodata] = NO_DATA
-    if hard:
-        status[np.any(list(hard.values()), axis=0)] = HARD_LIMIT
+    if hard or gated:
+        status[np.any([*hard.values(), *gated.values()], axis=0)] = HARD_LIMIT
     status[G == 0] = NOT_ELIGIBLE
     status[~in_area] = OUTSIDE_AOI
     S = np.where(status == SCORED, S, np.nan)
@@ -214,8 +229,11 @@ def compute(
         notes.append(f"weights: {mode}")
     if drop:
         notes.append(f"dropped: {', '.join(drop)}")
+    missing_gates = [g.label for g in family.gates if outside == "evidence" and g.label not in gated]
+    if missing_gates:
+        notes.append(f"gates not applied (no layer in their unit): {'; '.join(missing_gates)}")
     return Result(S, L, M, G, z, status, driver.astype(np.int16), tuple(lim), tuple(mod), w, mode,
-                  outside, tuple(drop), notes, hard, crit, None if inside is None else in_area)
+                  outside, tuple(drop), notes, hard, gated, crit, None if inside is None else in_area)
 
 
 # --------------------------------------------------------------------------- across families
