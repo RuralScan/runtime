@@ -246,9 +246,9 @@ def load_gates(folder: Path) -> tuple[tuple[Gate, ...], tuple[str, ...]]:
         if g["type"] == "threshold":
             gates.append(Gate(g["variable"], g["unit"], (g.get("min"), g.get("max"))))
         elif g["type"] == "classes":
-            not_applied.append(f"{g['variable']} classes: the papers' wording, with no lookup to a dataset's classes")
+            not_applied.append(f"{g['variable']} classes: NOT applied, the papers' wording has no lookup to a dataset's classes")
         else:
-            not_applied.append(f"{g['name']}: an expert rule with no data ({g.get('status', 'no status')})")
+            not_applied.append(f"{g['name']}: NOT applied, an expert rule with no data ({g.get('status', 'no status')})")
     return tuple(gates), tuple(not_applied)
 
 

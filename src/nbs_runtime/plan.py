@@ -84,7 +84,7 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
         elif None in (units.converter(spec.unit, fam.layer_unit(g.variable)),
                       units.converter(fam.layer_unit(g.variable), g.unit)):
             p.warnings.append(f"gate {g.label}: NOT applied, the data is in {spec.unit!r} with no exact conversion")
-    p.warnings += [f"gate {why}: NOT applied" for why in fam.gates_not_applied]
+    p.warnings += [f"gate {why}" for why in fam.gates_not_applied]
     if fam.gates and cfg.run.outside != "evidence":
         p.warnings.append(f"gates are NOT applied (outside={cfg.run.outside!r}; 'evidence' applies them)")
     hard = [r.variable for r in fam.recipes if any(b is not None for b in r.limits)]
