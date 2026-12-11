@@ -42,11 +42,15 @@ def load_inputs(family: Family, ctx: LoadContext, eligibility_mode: str = "apply
     """Load every variable of the family, and the land cover for G. A variable that fails is reported.
 
     Each layer is converted from its dataset's unit (config/variables.toml) to its curve's unit (units.py);
-    `data` keeps the values as loaded, for the audit.
+    `data` keeps the values as loaded, for the audit. A variable only a gate needs is loaded in the gate's unit
+    when the data has a table and a conversion; otherwise its gate is not applied (plan() says so).
     """
     layers, data, errors = {}, {}, {}
-    for v in family.variables:
+    for v in family.variables + family.gate_variables:
         spec = BY_ID.get(v)
+        unit = family.layer_unit(v)
+        if v not in family.variables and (spec is None or units.converter(spec.unit, unit) is None):
+            continue
         if spec is None:
             errors[v] = "no table in config/variables.toml"
             continue
@@ -55,13 +59,12 @@ def load_inputs(family: Family, ctx: LoadContext, eligibility_mode: str = "apply
         if not d.ok:
             errors[v] = d.error
             continue
-        curve_unit = family.recipe(v).unit
-        if units.converter(spec.unit, curve_unit) is None:
-            errors[v] = f"data in {spec.unit!r}, curve in {curve_unit!r}: no conversion (units.py)"
+        if units.converter(spec.unit, unit) is None:
+            errors[v] = f"data in {spec.unit!r}, curve in {unit!r}: no conversion (units.py)"
             continue
-        layers[v] = units.convert(d.values, spec.unit, curve_unit)
-        if not units.same(spec.unit, curve_unit):
-            d.notes.append(f"scored after converting {units.describe(spec.unit, curve_unit)}")
+        layers[v] = units.convert(d.values, spec.unit, unit)
+        if not units.same(spec.unit, unit):
+            d.notes.append(f"scored after converting {units.describe(spec.unit, unit)}")
 
     if eligibility_mode == "skip":
         e = elig.everywhere(ctx.grid.shape)
@@ -99,8 +102,11 @@ def explain_pixel(result: Result, family: Family, layers: Mapping[str, Any], row
                f"past the hard limit {[b for b in r.limits if b is not None]} -> unsuitable" if past else
                f"outside the evidence ({r.x[0]:g} to {r.x[-1]:g})" if np.isnan(z) else f"z = {z:.3f}")
         lines.append(f"  {v:<24} {family.roles[v]:<10} value {x:10.4g} {r.unit:<10} -> {why}")
+    for name, ruled_out in result.gated.items():
+        if ruled_out[row, col]:
+            lines.append(f"  gate {name}: fails -> unsuitable")
     if st == HARD_LIMIT:
-        lines.append("  S = 0 (a hard limit rules the land out, whatever the other curves score)")
+        lines.append("  S = 0 (a hard limit or a gate rules the land out, whatever the curves score)")
     if st != 0:
         return "\n".join(lines)
     lim = result.limiting
