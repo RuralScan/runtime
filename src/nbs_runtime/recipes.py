@@ -222,6 +222,37 @@ def evidence_problems(root: Path | str = RECIPES_ROOT, evidence_dir: Path | str 
 # --------------------------------------------------------------------------- one family
 
 @dataclass(frozen=True)
+class Gate:
+    """A pass/fail cut-off from gates.json: outside [min, max] the land is ruled out (S = 0)."""
+    variable: str
+    unit: str
+    limits: tuple[float | None, float | None]
+
+    @property
+    def label(self) -> str:
+        low, high = self.limits
+        bounds = (f"{low:g} to {high:g}" if low is not None and high is not None
+                  else f">= {low:g}" if low is not None else f"<= {high:g}")
+        return f"{self.variable} {bounds} {self.unit}"
+
+
+def load_gates(folder: Path) -> tuple[tuple[Gate, ...], tuple[str, ...]]:
+    """The threshold gates in a family's gates.json, and why each other gate cannot be applied."""
+    path = folder / GATES_FILE
+    if not path.exists():
+        return (), ()
+    gates, not_applied = [], []
+    for g in json.loads(path.read_text(encoding="utf-8"))["gates"]:
+        if g["type"] == "threshold":
+            gates.append(Gate(g["variable"], g["unit"], (g.get("min"), g.get("max"))))
+        elif g["type"] == "classes":
+            not_applied.append(f"{g['variable']} classes: the papers' wording, with no lookup to a dataset's classes")
+        else:
+            not_applied.append(f"{g['name']}: an expert rule with no data ({g.get('status', 'no status')})")
+    return tuple(gates), tuple(not_applied)
+
+
+@dataclass(frozen=True)
 class Family:
     """The curves of one <nbs>/<family> folder that have a role, with their roles."""
 
@@ -231,10 +262,23 @@ class Family:
     roles: Mapping[str, str]
     skipped: Mapping[str, str] = field(default_factory=dict)   # variable -> why it is not used
     notes: tuple[str, ...] = ()
+    gates: tuple[Gate, ...] = ()                 # threshold gates, applied like hard limits
+    gates_not_applied: tuple[str, ...] = ()      # class and expert gates the runtime cannot apply, and why
 
     @property
     def variables(self) -> tuple[str, ...]:
         return tuple(r.variable for r in self.recipes)
+
+    @property
+    def gate_variables(self) -> tuple[str, ...]:
+        """Variables a gate needs that no curve brings."""
+        return tuple(dict.fromkeys(g.variable for g in self.gates if g.variable not in self.variables))
+
+    def layer_unit(self, variable: str) -> str:
+        """The unit a variable's layer is in: its curve's, or else its first gate's."""
+        if variable in self.variables:
+            return self.recipe(variable).unit
+        return next(g.unit for g in self.gates if g.variable == variable)
 
     def recipe(self, variable: str) -> Recipe:
         for r in self.recipes:
@@ -294,6 +338,8 @@ class Family:
             "roles": {v: self.roles[v] for v in self.variables},
             "weights_in_curves": {r.variable: r.weight for r in self.recipes},
             "modulating_weights": recipe_weights,
+            "gates": {g.label: {"variable": g.variable, "unit": g.unit, "limits": list(g.limits)} for g in self.gates},
+            "gates_not_applied": list(self.gates_not_applied),
         }
 
 
@@ -358,8 +404,9 @@ def load_family(nbs: str, family: str, root: Path | str = RECIPES_ROOT,
         chosen.append(r)
     if not chosen:
         raise RecipeError(f"{nbs}/{family}: no curve has a role in {roles_path}")
+    gates, not_applied = load_gates(folder)
     return Family(nbs, family, tuple(chosen), {r.variable: roles[r.variable] for r in chosen},
-                  skipped, tuple(notes))
+                  skipped, tuple(notes), gates, not_applied)
 
 
 def validate_all(root: Path | str = RECIPES_ROOT, roles_path: Path | str = ROLES_PATH) -> list[str]:

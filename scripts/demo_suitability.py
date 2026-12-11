@@ -69,8 +69,9 @@ def main(argv=None):
     print("  modulating:", ", ".join(f"{v} {w:.3f}" for v, w in fam.modulating_weights(args.weights).items()),
           f"({args.weights} weights)")
 
-    raw, eligible = synthetic_layers(fam.variables)
-    layers = {v: units.convert(a, BY_ID[v].unit, fam.recipe(v).unit) for v, a in raw.items()}
+    gated = [v for v in fam.gate_variables if v in BY_ID and units.converter(BY_ID[v].unit, fam.layer_unit(v))]
+    raw, eligible = synthetic_layers([*fam.variables, *gated])
+    layers = {v: units.convert(a, BY_ID[v].unit, fam.layer_unit(v)) for v, a in raw.items()}
     base = compute(fam, layers, eligible, weights=args.weights, outside=args.outside)
     n = base.S.size
 
@@ -80,6 +81,8 @@ def main(argv=None):
     print("\nEligible pixels past a hard limit, per variable")
     for v, c in base.hard_limit_counts().items():
         print(f"  {c:8,d}  {v}  limits {fam.recipe(v).limits} {fam.recipe(v).unit}")
+    for name, c in base.gate_counts().items():
+        print(f"  {c:8,d}  gate {name}")
     print("\nShare of eligible pixels outside each curve's nodes (unknown only with --outside unknown)")
     for v, s in base.outside_share(layers).items():
         r = fam.recipe(v)

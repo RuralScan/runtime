@@ -23,7 +23,9 @@ A curve file:
 
 `recipes.py` validates every file: `x` strictly increasing, one score per node, scores in 0-1, `low <= score <= high`
 when a band is given, `weight` a number or null (not a list), `valid_range` numbers, `"none"` or null, and the file
-sitting in the folder its `practice` and `family` name. `gates.json` is not a curve and is skipped. A file named
+sitting in the folder its `practice` and `family` name. `gates.json` is not a curve: its threshold gates are hard
+limits without a curve (S = 0 past them, with `outside="evidence"`), and its class and expert gates are listed in
+the plan as not applied. A file named
 `<variable>__<suffix>.json` is a second curve for the same variable (`slope__degrees.json`); the one in the data's
 unit is used. The evidence commit and the SHA-256 of each file are recorded in every run manifest.
 
@@ -143,6 +145,9 @@ tests/
   soils score 1 and the variable barely discriminates.
 - Roles for the curves left out (aridity, reference ET, bulk density, CEC, subsoil carbon and pH), and data for
   the ones not in `config/variables.toml`.
-- The class gates in `gates.json` (land cover, drainage, texture...) are not read yet; G comes from WorldCover.
+- The class and expert gates in `gates.json` (land cover, drainage, texture, grazing...) are not applied: the
+  papers' class names need a lookup to each dataset's classes, and the expert gates need data. G comes from
+  WorldCover. Threshold gates whose variable has no data (soil depth, distance to forest, tidal flooding) wait for
+  that data.
 - Whether elevation, as a temperature proxy, should be limiting.
 - Recipes and datasets for mangrove and forest restoration.
