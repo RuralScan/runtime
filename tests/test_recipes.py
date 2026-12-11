@@ -25,18 +25,16 @@ def test_evidence_curves_are_readable():
 @requires_evidence
 def test_agroforestry_cross_family_from_the_evidence():
     fam = load_family("agroforestry", "cross_family")
-    assert set(fam.variables) == {"annual_precipitation", "elevation", "slope", "ndvi", "soil_ph",
-                                  "soil_organic_carbon"}
-    assert {r.variable for r in fam.limiting} == {"annual_precipitation", "elevation"}
-    assert "aridity_index" not in fam.variables                  # withheld whole in the evidence (#166)
-    assert fam.recipe("slope").unit == "percent" and fam.recipe("slope").limits == (None, None)   # 35% cut withheld (#166)
+    # Pete's review of evidence #176: the regional rainfall, elevation and slope tables do not score family-wide
+    assert set(fam.variables) == {"ndvi", "soil_ph", "soil_organic_carbon"}
+    assert not fam.limiting and "aridity_index" not in fam.variables           # aridity withheld whole (#166)
     w = fam.modulating_weights("equal")
-    assert set(w) == {"slope", "ndvi", "soil_ph", "soil_organic_carbon"} and sum(w.values()) == pytest.approx(1)
+    assert set(w) == {"ndvi", "soil_ph", "soil_organic_carbon"} and sum(w.values()) == pytest.approx(1)
     if fam.unweighted:                                   # the pinned evidence gives no weight for slope and ndvi
         with pytest.raises(RecipeError, match="without weight"):
             fam.modulating_weights("recipe")
     m = fam.manifest()
-    assert len(m["curves"]["slope"]["sha256"]) == 64 and m["evidence"]["pinned_commit"]
+    assert len(m["curves"]["soil_ph"]["sha256"]) == 64 and m["evidence"]["pinned_commit"]
 
 
 @requires_evidence

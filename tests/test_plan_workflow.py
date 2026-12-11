@@ -28,9 +28,10 @@ GRID = Grid.from_bbox((-72.6, 18.3, -72.0, 18.8), 2000)
 def test_the_repo_run_is_ready():
     p = plan(RunConfig.load(CFG))
     assert p.ready, p.holds
-    assert p.family is not None and {r.variable for r in p.family.limiting} == {"annual_precipitation", "elevation"}
-    assert any("ignored for limiting" in w for w in p.warnings)
-    assert any("units: slope degrees -> percent" in w for w in p.warnings)
+    # Pete's review of evidence #176 holds the regional rainfall, elevation and slope curves out of shared scoring
+    assert p.family is not None and not p.family.limiting
+    assert "no limiting variable: L = 1 everywhere" in p.warnings
+    assert any("units: soil_organic_carbon g/kg -> percent" in w for w in p.warnings)
 
 
 @requires_evidence
@@ -93,17 +94,21 @@ def test_unknown_land_cover_is_no_data_not_ineligible_and_a_hard_limit_rules_out
 def run():
     if not RECIPES_ROOT.is_dir():
         pytest.skip("no evidence checkout: run scripts/pull_evidence.py")
-    fam = load_family("agroforestry", "cross_family", data_units={v.id: v.unit for v in BY_ID.values()})
+    # a family with limiting (the climate rule) and modulating curves, so every step of the formula runs
+    fam = load_family("agroforestry", "planted_silvoarable", data_units={v.id: v.unit for v in BY_ID.values()})
     inputs = load_inputs(fam, LoadContext(GRID, synthetic=True, verbose=False))
     base = compute(fam, inputs.layers, inputs.eligibility.G, weights="equal", outside="evidence")
     return fam, inputs, base
 
 
-def test_inputs_are_converted_to_the_curve_unit(run):
-    _, inputs, _ = run
+@requires_evidence
+def test_inputs_are_converted_to_the_curve_unit():
+    ctx = LoadContext(GRID, synthetic=True, verbose=False)
+    inputs = load_inputs(load_family("agroforestry", "planted_silvoarable"), ctx, "skip")   # slope.json is in percent
     deg = inputs.data["slope"].values
     assert np.allclose(inputs.layers["slope"], np.tan(np.radians(deg)) * 100, equal_nan=True)
     assert any("degrees -> percent" in n for n in inputs.data["slope"].notes)
+    inputs = load_inputs(load_family("agroforestry", "cross_family"), ctx, "skip")
     assert np.allclose(inputs.layers["soil_organic_carbon"], inputs.data["soil_organic_carbon"].values / 10,
                        equal_nan=True)
 
