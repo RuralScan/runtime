@@ -30,6 +30,7 @@ def smooth_field(rng: np.random.Generator, shape: tuple[int, int], blobs: int = 
 
 _SYNTH_RANGE = {
     "annual_precipitation": (500.0, 2800.0), "mean_annual_temperature": (14.0, 27.0), "aridity_index": (0.3, 1.4),
+    "temperature_only_thermal_season_mean": (2.0, 28.0), "temperature_only_thermal_day_count": (0.0, 365.0),
     "soil_ph": (4.8, 8.2), "soil_organic_carbon": (8.0, 70.0), "slope": (0.0, 30.0),
     "elevation": (0.0, 2600.0), "ndvi": (0.1, 0.85),
     "tree_canopy_cover": (0.0, 95.0), "accessibility_travel_time": (15.0, 900.0),

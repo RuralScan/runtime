@@ -144,6 +144,56 @@ def _area_values(spec: VarSpec, ctx: LoadContext) -> VariableData:
                         [f"{matched} areas with a value over this grid"])
 
 
+MONTH_LENGTHS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+
+
+def thermal_season(monthly, threshold: float) -> tuple[np.ndarray, np.ndarray]:
+    """(mean temperature of the warm days, number of warm days) from 12 monthly means shaped (12, ...).
+
+    Each day is a straight line between mid-month points, December wrapping to January, as in the evidence
+    repository's reference code. A warm day is at or above `threshold`. With no warm day the mean is NaN and the
+    count 0; a missing month makes both NaN.
+    """
+    monthly = np.asarray(monthly, dtype=float)
+    lengths = np.array(MONTH_LENGTHS)
+    centres = np.cumsum([0, *lengths[:-1]]) + (lengths + 1) / 2
+    xp = np.concatenate([[centres[-1] - 365], centres, [centres[0] + 365]])
+    # Interpolation is linear in the monthly values, so a month's weight on each day is its unit vector interpolated.
+    wrapped = np.eye(12)[[11, *range(12), 0]]      # December before January, January after December
+    weights = np.stack([np.interp(np.arange(1, 366), xp, wrapped[:, m]) for m in range(12)], axis=1)
+    days = np.zeros(monthly.shape[1:])
+    total = np.zeros(monthly.shape[1:])
+    for w in weights:                              # one day at a time keeps memory to a few grids
+        t = np.tensordot(w, monthly, axes=1)
+        warm = t >= threshold
+        days += warm
+        total += np.where(warm, t, 0.0)
+    known = ~np.isnan(monthly).any(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = np.where(known & (days > 0), total / days, np.nan)
+    return mean, np.where(known, days, np.nan)
+
+
+def _thermal_season(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    """The warm season's mean temperature or length (`output`), from 12 monthly files ({month} is 01 to 12)."""
+    threshold = spec.params["threshold"]
+
+    def fetch():
+        months = []
+        for m in range(1, 13):
+            src, _ = hf.raster_source(spec.path.replace("{month}", f"{m:02d}"), ctx.order, ctx.local_roots, ctx.hf_mode)
+            months.append(hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale,
+                                                 nodata=spec.params.get("nodata", ())))
+        mean, days = thermal_season(np.stack(months) + spec.params.get("offset", 0.0), threshold)
+        return {"mean": mean, "days": days}
+
+    # one name for both outputs, so the twelve months are read once
+    name = "".join(c if c.isalnum() or c in ".-" else "_" for c in f"thermal_season_{threshold}_{spec.path}")[-120:]
+    got = gee.cached_arrays(ctx.cache, name, fetch, ctx.verbose)
+    return VariableData(spec, got[spec.params["output"]], "remote (cache/files)",
+                        [f"from 12 monthly means: days at or above {threshold} degC"])
+
+
 def _zarr(spec: VarSpec, ctx: LoadContext) -> VariableData:
     name = _cache_name(spec)
     fetch = lambda: {"v": zarr_store.STEPS[spec.derive](spec, ctx.grid)}
@@ -162,6 +212,7 @@ _STEPS = {
     "slope": _slope, "soilgrids_0_30": _soilgrids_0_30, "class_shares": _class_shares,
     "hwsd_drainage": _hwsd_drainage, "distance_to_lines": _distance_to_lines,
     "events_within": _events_within, "points_within": _points_within, "area_values": _area_values,
+    "thermal_season": _thermal_season,
     **dict.fromkeys(zarr_store.STEPS, _zarr),
 }
 _SOURCES = {FILE: _file, GEE: _gee}
