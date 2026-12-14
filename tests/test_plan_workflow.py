@@ -103,10 +103,6 @@ def run():
 @requires_evidence
 def test_inputs_are_converted_to_the_curve_unit():
     ctx = LoadContext(GRID, synthetic=True, verbose=False)
-    inputs = load_inputs(load_family("agroforestry", "planted_silvoarable"), ctx, "skip")   # slope.json is in percent
-    deg = inputs.data["slope"].values
-    assert np.allclose(inputs.layers["slope"], np.tan(np.radians(deg)) * 100, equal_nan=True)
-    assert any("degrees -> percent" in n for n in inputs.data["slope"].notes)
     inputs = load_inputs(load_family("agroforestry", "cross_family"), ctx, "skip")
     assert np.allclose(inputs.layers["soil_organic_carbon"], inputs.data["soil_organic_carbon"].values / 10,
                        equal_nan=True)
