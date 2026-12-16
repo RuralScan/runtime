@@ -11,7 +11,7 @@ HF = "hf://datasets/dagudelo30/nbs-ruralscan-data/"   # the dataset the default 
 
 def test_every_variable_has_one_id_one_group_and_one_subgroup():
     ids = [v.id for v in V.CATALOG]
-    assert len(ids) == len(set(ids)) == 27
+    assert len(ids) == len(set(ids)) == 29
     assert {v.group for v in V.CATALOG} == set(V.GROUPS)
     tree = V.by_group()
     assert list(tree) == list(V.GROUPS)
@@ -23,7 +23,8 @@ def test_the_groups_follow_the_ones_you_asked_for():
     assert set(tree["Soil"]) == {"Fertility", "Water"}
     assert [v.id for v in tree["Soil"]["Fertility"]] == ["soil_ph", "soil_organic_carbon"]
     assert {v.id for subs in tree["Climate variables"].values() for v in subs} == {
-        "annual_precipitation", "mean_annual_temperature", "aridity_index"}
+        "annual_precipitation", "mean_annual_temperature", "aridity_index",
+        "temperature_only_thermal_season_mean", "temperature_only_thermal_day_count"}
     assert {v.id for subs in tree["Project risk"].values() for v in subs} == {
         "accessibility_travel_time", "distance_to_road", "electrification_index", "protected_area_status",
         "flood_hazard", "coastal_flood_hazard", "fire_hazard", "landslide_hazard",

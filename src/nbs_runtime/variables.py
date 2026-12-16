@@ -78,6 +78,18 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "coolwarm",
         "plausible": (-15.0, 35.0),
     },
+    "temperature_only_thermal_season_mean": {
+        "group": "Climate variables",
+        "subgroup": "Rainfall and temperature",
+        "cmap": "coolwarm",
+        "plausible": (0.9, 40.0),
+    },
+    "temperature_only_thermal_day_count": {
+        "group": "Climate variables",
+        "subgroup": "Rainfall and temperature",
+        "cmap": "coolwarm",
+        "plausible": (0.0, 365.0),
+    },
     "aridity_index": {
         "group": "Climate variables",
         "subgroup": "Dryness",

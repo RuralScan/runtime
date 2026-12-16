@@ -2,8 +2,8 @@
 
 A hold blocks the run: the evidence checkout is missing or not at the pinned commit, a curve does not load, a
 variable has no data source, a unit has no exact conversion, weights = "recipe" with a modulating variable
-whose curve has no weight, the project-risk rules do not load, or a priority weight goes to a variable that
-has no data. A warning is something to keep in mind when reading the results.
+whose curve has no weight, the family has no limiting variable left, the project-risk rules do not load, or a
+priority weight goes to a variable that has no data. A warning is something to keep in mind when reading the results.
 """
 from __future__ import annotations
 
@@ -83,7 +83,8 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
                           f"(outside={cfg.run.outside!r}; 'evidence' applies them)")
 
     if not fam.limiting:
-        p.warnings.append("no limiting variable: L = 1 everywhere")
+        # with nothing that can rule land out, L = 1 would score every cell as if it passed: incomplete, not a score
+        p.holds.append("curves: no limiting variable left (no climate support), so the score would be incomplete")
     if not fam.modulating:
         p.warnings.append("no modulating variable: M = 1 everywhere and the weights do not matter")
     elif len(fam.modulating) < 2:

@@ -20,5 +20,11 @@ ndvi = "modulating"
 soil_ph = "modulating"
 soil_organic_carbon = "modulating"
 
+[agroforestry]
+# the climate rules (approved overrides in the evidence, written as curves): the lowest of the three scores
+aridity_index = "limiting"
+temperature_only_thermal_season_mean = "limiting"
+temperature_only_thermal_day_count = "limiting"
+
 # [mangrove_restoration]
 # elevation = "modulating"

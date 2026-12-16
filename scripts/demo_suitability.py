@@ -1,7 +1,7 @@
 """Run approach 3 end to end on synthetic layers, with the curves of the evidence repository.
 
     uv run python scripts/pull_evidence.py        # once
-    uv run python scripts/demo_suitability.py [--nbs agroforestry --family cross_family] [--png out.png]
+    uv run python scripts/demo_suitability.py [--nbs agroforestry --family planted_silvoarable] [--png out.png]
                                               [--weights equal|recipe] [--outside evidence|unknown|clamp]
 
 The layers are made up (smooth gradients plus noise) in the unit of each dataset (config/variables.toml) and
@@ -26,6 +26,9 @@ RANGES = {                                   # synthetic range of each variable,
     "slope": (1, 15),
     "ndvi": (0.15, 0.6),
     "mean_annual_temperature": (12, 28),
+    "aridity_index": (0.1, 1.2),
+    "temperature_only_thermal_season_mean": (2, 28),
+    "temperature_only_thermal_day_count": (20, 365),
     "soil_ph": (4.5, 7.5),
     "soil_organic_carbon": (5, 60),
 }
@@ -51,7 +54,7 @@ def pct(x):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--nbs", default="agroforestry")
-    ap.add_argument("--family", default="cross_family")
+    ap.add_argument("--family", default="planted_silvoarable")
     ap.add_argument("--png", help="save maps of L, M, S and the classes to this file")
     ap.add_argument("--weights", default="equal", choices=("equal", "recipe"),
                     help="'recipe' needs a weight in every modulating curve")
