@@ -26,5 +26,5 @@ aridity_index = "limiting"
 temperature_only_thermal_season_mean = "limiting"
 temperature_only_thermal_day_count = "limiting"
 
-# [mangrove_restoration]
-# elevation = "modulating"
+[mangrove_restoration]
+mangrove_restoration_ease_index = "limiting"   # mangrove restoration suitability is this index (Worthington et al. 2024)
