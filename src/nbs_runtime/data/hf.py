@@ -370,11 +370,16 @@ def fetch_once(url: str, folder: Path | str = FILES_DIR) -> Path:
     return target
 
 
-def area_values_to_grid(polygons: Path | str, key: str, values: Mapping[str, float], grid: Grid,
-                        layer: str | None = None) -> tuple[np.ndarray, int]:
+def inside_zip(url: str, inside: str) -> str:
+    """GDAL's path to a file or folder inside a ZIP downloaded once: /vsizip/<the ZIP>/<inside>."""
+    return f"/vsizip/{fetch_once(url).as_posix()}/{inside}"
+
+
+def area_values_to_grid(polygons: Path | str, key: str, values: Mapping[str, float],
+                        grid: Grid) -> tuple[np.ndarray, int]:
     """Each cell gets the value of the area that holds its centre, and how many areas had a value.
 
-    `polygons` is a vector file (a ZIP with a shapefile works), `key` the field that names each area and
+    `polygons` is a vector file (inside a ZIP: `inside_zip`), `key` the field that names each area and
     `values` {area name: value}. A cell outside every area, or in an area without a value, stays NaN: it is
     never filled from a neighbour.
     """
@@ -382,9 +387,7 @@ def area_values_to_grid(polygons: Path | str, key: str, values: Mapping[str, flo
     from rasterio.features import rasterize
     from rasterio.transform import Affine
 
-    if str(polygons).lower().endswith(".zip"):                   # said outright: GDAL only guesses a lower-case .zip
-        polygons = "/vsizip/" + Path(polygons).as_posix()
-    areas = gpd.read_file(polygons, layer=layer, bbox=tuple(grid.bbox), columns=[key])
+    areas = gpd.read_file(polygons, bbox=tuple(grid.bbox), columns=[key])
     areas = areas[areas[key].isin(values) & ~areas.geometry.isna()]
     out = np.full(grid.shape, np.nan)                            # float64: a value on a class limit must stay on it
     if len(areas):

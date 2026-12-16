@@ -11,6 +11,7 @@ paths = [
     "runtime_inputs/t4/curves/agroforestry/planted_silvoarable",
     "runtime_inputs/t4/curves/agroforestry/regeneration_farmland",
     "runtime_inputs/t4/curves/agroforestry/silvopastoral",
+    "runtime_inputs/t4/curves/mangrove_restoration/tidal_coastal",
     "runtime_inputs/t3/threats.csv",                                   # how much each hazard threatens each practice
     "registers/schema/registers/VONT_variable_ontology.csv",
     "suitability/overrides/examples/climate_reference_checks.json",   # tests: the override's reference sites

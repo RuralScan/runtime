@@ -5,7 +5,6 @@ read. Made-up arrays exist only for offline tests and are labelled as synthetic 
 """
 from __future__ import annotations
 
-import csv
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -130,16 +129,29 @@ def _points_within(spec: VarSpec, ctx: LoadContext) -> VariableData:
 
 
 def _area_values(spec: VarSpec, ctx: LoadContext) -> VariableData:
-    """Areas that each have one value in a table: every cell gets the value of the area at its centre."""
+    """Areas that each have one value in a table: every cell gets the value of the area at its centre.
+
+    The table is a file in this repository or, with `values_inside`, a file inside a ZIP to download. The
+    outlines are `source`, or with `source_inside` a file or folder inside its ZIP. GDAL reads both.
+    """
     p = spec.params
-    table = gee.REPO_ROOT / p["values"]
-    if not table.exists():
-        raise FileNotFoundError(f"{p['values']} is missing: run `uv run python scripts/pull_method.py`")
-    with open(table, newline="", encoding="utf-8") as f:
-        values = {row["area_id"]: float(row["value"]) for row in csv.DictReader(f)}
+    if "values_inside" in p:
+        table = hf.inside_zip(p["values"], p["values_inside"])
+    else:
+        table = gee.REPO_ROOT / p["values"]
+        if not table.exists():
+            raise FileNotFoundError(f"{p['values']} is missing: run `uv run python scripts/pull_method.py`")
+    import geopandas as gpd  # after the check: its message says what to run
+
+    area, value = p.get("values_columns", ("area_id", "value"))
+    rows = gpd.read_file(table, columns=[area, value])              # GDAL reads every CSV column as text
+    values = {name: float(number) for name, number in zip(rows[area], rows[value], strict=True)}
     remote = spec.path.startswith(hf.REMOTE_PREFIXES)
-    polygons = hf.fetch_once(spec.path) if remote else spec.path
-    on_grid, matched = hf.area_values_to_grid(polygons, p["key"], values, ctx.grid, p.get("layer"))
+    if "source_inside" in p:
+        polygons = hf.inside_zip(spec.path, p["source_inside"])
+    else:
+        polygons = hf.fetch_once(spec.path) if remote else spec.path
+    on_grid, matched = hf.area_values_to_grid(polygons, p["key"], values, ctx.grid)
     return VariableData(spec, on_grid * spec.scale, "remote (cache/files)" if remote else "local",
                         [f"{matched} areas with a value over this grid"])
 
