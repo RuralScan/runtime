@@ -3,14 +3,15 @@
 # It fetches exactly these paths, at exactly this commit, into ./evidence (ignored by git).
 
 repo = "RuralScan/evidence"
-commit = "78eb17ff14a8dad894df51cfcecc927803ff8422"    # the full 40 characters
+commit = "a5f378cbef8b00b823ce83d2a6eadc8e81aefc45"    # the full 40 characters
 
 # Folders or single files, written as they are in the evidence repository.
 paths = [
-    "t4/curves/agroforestry/cross_family",
-    "t4/curves/agroforestry/planted_silvoarable",
-    "t4/curves/agroforestry/regeneration_farmland",
-    "t4/curves/agroforestry/silvopastoral",
+    "runtime_inputs/t4/curves/agroforestry/cross_family",
+    "runtime_inputs/t4/curves/agroforestry/planted_silvoarable",
+    "runtime_inputs/t4/curves/agroforestry/regeneration_farmland",
+    "runtime_inputs/t4/curves/agroforestry/silvopastoral",
+    "runtime_inputs/t3/threats.csv",                                   # how much each hazard threatens each practice
     "registers/schema/registers/VONT_variable_ontology.csv",
     "suitability/overrides/examples/climate_reference_checks.json",   # tests: the override's reference sites
 ]

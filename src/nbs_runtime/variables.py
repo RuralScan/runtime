@@ -4,7 +4,7 @@ What a variable is called and where it comes from (its label, dataset, band, uni
 `config/variables.toml`, so the data behind a variable can be swapped without touching code. How it looks
 (group, colours, plausible range) is in `DISPLAY` below, under four headings that read naturally in a notebook.
 
-A curve from the evidence repository (evidence/t4/curves/<nbs>/<family>/<variable>.json, see
+A curve from the evidence repository (evidence/runtime_inputs/t4/curves/<nbs>/<family>/<variable>.json, see
 config/evidence.toml) is matched to its data by the variable id: every variable a run uses needs an entry in
 config/variables.toml. The role a variable plays in the index (limiting or modulating) is NOT written here:
 it is in config/roles.toml.
