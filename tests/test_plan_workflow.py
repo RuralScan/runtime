@@ -25,12 +25,11 @@ GRID = Grid.from_bbox((-72.6, 18.3, -72.0, 18.8), 2000)
 # ------------------------------------------------------------------ plan
 
 @requires_evidence
-def test_the_repo_run_is_ready():
+def test_a_family_with_no_limiting_variable_is_held_as_incomplete():
     p = plan(RunConfig.load(CFG))
-    assert p.ready, p.holds
     # Pete's review of evidence #176 holds the regional rainfall, elevation and slope curves out of shared scoring
     assert p.family is not None and not p.family.limiting
-    assert "no limiting variable: L = 1 everywhere" in p.warnings
+    assert p.holds == ["curves: no limiting variable left (no climate support), so the score would be incomplete"]
     assert any("units: soil_organic_carbon g/kg -> percent" in w for w in p.warnings)
 
 
