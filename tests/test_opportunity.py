@@ -241,8 +241,8 @@ def test_each_cell_gets_the_value_of_its_area(tmp_path):
         for part in tmp_path.glob("ATLAS.*"):
             if part.suffix != ".ZIP":
                 archive.write(part, part.name)
-    values, matched = hf.area_values_to_grid(tmp_path / "ATLAS.ZIP", "geo_code", {"A": 45.85, "B": 5.916666666666663},
-                                             GRID, "ATLAS")
+    values, matched = hf.area_values_to_grid(f"/vsizip/{tmp_path.as_posix()}/ATLAS.ZIP/ATLAS.shp", "geo_code",
+                                             {"A": 45.85, "B": 5.916666666666663}, GRID)
     assert matched == 2 and values.shape == GRID.shape
     assert values[0, 0] == 45.85 and values[0, -1] == 5.916666666666663     # exact: a limit value stays on its limit
     assert np.isnan(values[-1, -1])                                         # area C has no value: never filled in

@@ -151,7 +151,7 @@ def _area_values(spec: VarSpec, ctx: LoadContext) -> VariableData:
         polygons = hf.inside_zip(spec.path, p["source_inside"])
     else:
         polygons = hf.fetch_once(spec.path) if remote else spec.path
-    on_grid, matched = hf.area_values_to_grid(polygons, p["key"], values, ctx.grid, p.get("layer"))
+    on_grid, matched = hf.area_values_to_grid(polygons, p["key"], values, ctx.grid)
     return VariableData(spec, on_grid * spec.scale, "remote (cache/files)" if remote else "local",
                         [f"{matched} areas with a value over this grid"])
 

@@ -314,7 +314,7 @@ source = "https://datacatalogfiles.worldbank.org/ddh-published/0042041/DR0095593
 dataset = "World Bank Global Subnational Poverty Atlas, Fall 2026 (lined up to 2024)"
 unit = "% of population"
 derive = "area_values"
-layer = "GSAP_AM26_2023"       # the shapefile inside the ZIP
+source_inside = "GSAP_AM26_2023.shp"   # the shapefile inside the ZIP
 key = "geo_code"               # the field that names each area
 values = "method/priority/classifications/reference_samples.csv"    # its columns area_id and value
 
