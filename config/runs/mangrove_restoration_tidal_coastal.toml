@@ -1,0 +1,19 @@
+# One file = one run. Only what differs from the defaults (src/nbs_runtime/runconfig.py) is set here;
+# config/runs/agroforestry_cross_family.toml explains every setting. Mangrove restoration suitability is the
+# Worthington et al. 2024 restoration index, as published (config/variables.toml).
+
+[run]
+nbs = "mangrove_restoration"
+family = "tidal_coastal"
+weights = "equal"
+
+[aoi]
+name = "Haiti (approximate box)"
+bbox = [-74.5, 18.0, -71.6, 20.1]   # minx, miny, maxx, maxy, EPSG:4326
+
+[eligibility]
+mode = "skip"               # the index's own units say where mangroves were lost (land that is no longer mangrove);
+                            # outside them there is no value. Land cover would rule the right places out.
+
+[opportunity]
+country = "HTI"

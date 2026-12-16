@@ -11,6 +11,7 @@ paths = [
     "t4/curves/agroforestry/planted_silvoarable",
     "t4/curves/agroforestry/regeneration_farmland",
     "t4/curves/agroforestry/silvopastoral",
+    "t4/curves/mangrove_restoration/tidal_coastal",
     "registers/schema/registers/VONT_variable_ontology.csv",
     "suitability/overrides/examples/climate_reference_checks.json",   # tests: the override's reference sites
 ]

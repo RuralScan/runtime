@@ -241,8 +241,8 @@ def test_each_cell_gets_the_value_of_its_area(tmp_path):
         for part in tmp_path.glob("ATLAS.*"):
             if part.suffix != ".ZIP":
                 archive.write(part, part.name)
-    values, matched = hf.area_values_to_grid(tmp_path / "ATLAS.ZIP", "geo_code", {"A": 45.85, "B": 5.916666666666663},
-                                             GRID, "ATLAS")
+    values, matched = hf.area_values_to_grid(f"/vsizip/{tmp_path.as_posix()}/ATLAS.ZIP/ATLAS.shp", "geo_code",
+                                             {"A": 45.85, "B": 5.916666666666663}, GRID)
     assert matched == 2 and values.shape == GRID.shape
     assert values[0, 0] == 45.85 and values[0, -1] == 5.916666666666663     # exact: a limit value stays on its limit
     assert np.isnan(values[-1, -1])                                         # area C has no value: never filled in
@@ -323,3 +323,32 @@ def test_method_files_that_are_missing_or_at_another_commit_are_reported(tmp_pat
     assert "pull_method.py" in opp.method_problems(tmp_path)[0]
     (tmp_path / "priority" / "classifications").mkdir(parents=True)
     assert opp.method_problems(tmp_path) == []                           # not a git checkout: nothing to compare
+
+
+def test_area_values_can_come_from_a_table_and_a_folder_inside_downloaded_zips(tmp_path, monkeypatch):
+    gpd = pytest.importorskip("geopandas")
+    pytest.importorskip("rasterio")
+    import zipfile
+    from dataclasses import replace
+
+    from shapely import box
+
+    from nbs_runtime.data import hf
+
+    left, right, bottom, top = GRID.extent
+    gpd.GeoDataFrame({"Type": ["Delta_1", "Lagoon_2"]}, crs=4326, geometry=[
+        box(left, bottom, (left + right) / 2, top), box((left + right) / 2, bottom, right, top)]).to_file(tmp_path / "Units.shp")
+    with zipfile.ZipFile(tmp_path / "Units.zip", "w") as archive:          # the shapes in a folder, as Worthington publishes them
+        for part in tmp_path.glob("Units.*"):
+            if part.suffix != ".zip":
+                archive.write(part, f"Units/{part.name}")
+    with zipfile.ZipFile(tmp_path / "Exports.zip", "w") as archive:
+        archive.writestr("Exports/Index.csv", '"Type","OVERALL_SCORE"\n"Delta_1",0.8\n"Lagoon_2",0\n')
+    downloads = {"https://example.org/Units.zip": tmp_path / "Units.zip", "https://example.org/Exports.zip": tmp_path / "Exports.zip"}
+    monkeypatch.setattr(hf, "fetch_once", lambda url: downloads[url])
+    spec = replace(BY_ID["mangrove_restoration_ease_index"], path="https://example.org/Units.zip", params={
+        "source_inside": "Units", "key": "Type", "values": "https://example.org/Exports.zip",
+        "values_inside": "Exports/Index.csv", "values_columns": ["Type", "OVERALL_SCORE"]})
+    data = loader.load_variable(spec, LoadContext(GRID))
+    assert data.ok and data.notes == ["2 areas with a value over this grid"]
+    assert (data.values[:, 0] == 0.8).all() and (data.values[:, -1] == 0).all()
