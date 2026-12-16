@@ -1,6 +1,6 @@
 """Read the suitability curves from the evidence repository, and the runtime's role table.
 
-A curve is one JSON file per variable, ``evidence/t4/curves/<nbs>/<family>/<variable>.json``, fetched from
+A curve is one JSON file per variable, ``evidence/runtime_inputs/t4/curves/<nbs>/<family>/<variable>.json``, fetched from
 RuralScan/evidence at the commit in ``config/evidence.toml`` (``scripts/pull_evidence.py``). It carries the
 suitability function (nodes ``x`` -> ``score``, interpolated linearly), the range where it holds
 (``valid_range``) and, when the evidence gives one, the variable's weight. ``gates.json`` in the same folder
@@ -36,7 +36,7 @@ from . import units
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVIDENCE_DIR = REPO_ROOT / "evidence"
 EVIDENCE_CONFIG = REPO_ROOT / "config" / "evidence.toml"
-RECIPES_ROOT = EVIDENCE_DIR / "t4" / "curves"
+RECIPES_ROOT = EVIDENCE_DIR / "runtime_inputs" / "t4" / "curves"
 ROLES_PATH = REPO_ROOT / "config" / "roles.toml"
 GATES_FILE = "gates.json"
 NO_LIMIT = "none"                  # valid_range: no limit on that side

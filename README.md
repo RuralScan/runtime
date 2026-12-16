@@ -30,7 +30,7 @@ cite the specific version you used; the default branch may contain changes made 
 
 | What | Where | Who writes it |
 |---|---|---|
-| Curves: function (`x`, `score`, linear), `valid_range` and `weight` per variable | `evidence/t4/curves/<nbs>/<family>/<variable>.json`, fetched from [RuralScan/evidence](https://github.com/RuralScan/evidence) at the commit in `config/evidence.toml` | the evidence repository (`t4/curves.py` and the skills) |
+| Curves: function (`x`, `score`, linear), `valid_range` and `weight` per variable | `evidence/runtime_inputs/t4/curves/<nbs>/<family>/<variable>.json`, fetched from [RuralScan/evidence](https://github.com/RuralScan/evidence) at the commit in `config/evidence.toml` | the evidence repository (`t4/curves.py` and the skills) |
 | Role of each variable: `limiting` or `modulating` | `config/roles.toml` (default, with per-NbS overrides) | runtime |
 | Datasets: where each variable is read from, unit, scale | `config/variables.toml` | runtime |
 | A run: area, grid, eligible land cover, sensitivity | `config/runs/*.toml` (and the notebook's parameters cell) | user |
@@ -105,7 +105,7 @@ uv run python scripts/pull_evidence.py     # into ./evidence, which git ignores
 ```
 
 The files keep the paths they have in the evidence repository, for example
-`evidence/t4/curves/agroforestry/cross_family/slope.json`.
+`evidence/runtime_inputs/t4/curves/agroforestry/cross_family/slope.json`.
 
 To read something new, add its path to the list and run the script. To update, change the commit.
 

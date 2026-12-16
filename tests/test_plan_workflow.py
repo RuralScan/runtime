@@ -183,3 +183,11 @@ def test_figures_are_written(run, tmp_path):
         out = tmp_path / f"{name}.png"
         fig(out)
         assert out.stat().st_size > 5_000, name
+
+
+@requires_evidence
+def test_mangrove_suitability_is_the_restoration_index_and_nothing_else():
+    # agreed 2026-12-10: the Worthington index as published; the AI-written temperature, slope and pH limits wait
+    p = plan(RunConfig.load(CFG.parent / "mangrove_restoration_tidal_coastal.toml"))
+    assert p.ready, p.holds
+    assert [r.variable for r in p.family.recipes] == ["mangrove_restoration_ease_index"]

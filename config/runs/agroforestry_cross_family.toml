@@ -1,4 +1,4 @@
-# One file = one run. The curves it uses are in evidence/t4/curves/<nbs>/<family>/ (fetched from
+# One file = one run. The curves it uses are in evidence/runtime_inputs/t4/curves/<nbs>/<family>/ (fetched from
 # RuralScan/evidence at the commit in config/evidence.toml by scripts/pull_evidence.py), the roles in
 # config/roles.toml and the data sources in config/variables.toml. The notebook's parameters cell can
 # override any value here.
