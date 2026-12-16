@@ -370,6 +370,11 @@ def fetch_once(url: str, folder: Path | str = FILES_DIR) -> Path:
     return target
 
 
+def inside_zip(url: str, inside: str) -> str:
+    """GDAL's path to a file or folder inside a ZIP downloaded once: /vsizip/<the ZIP>/<inside>."""
+    return f"/vsizip/{fetch_once(url).as_posix()}/{inside}"
+
+
 def area_values_to_grid(polygons: Path | str, key: str, values: Mapping[str, float], grid: Grid,
                         layer: str | None = None) -> tuple[np.ndarray, int]:
     """Each cell gets the value of the area that holds its centre, and how many areas had a value.

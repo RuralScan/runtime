@@ -347,8 +347,8 @@ def test_area_values_can_come_from_a_table_and_a_folder_inside_downloaded_zips(t
     downloads = {"https://example.org/Units.zip": tmp_path / "Units.zip", "https://example.org/Exports.zip": tmp_path / "Exports.zip"}
     monkeypatch.setattr(hf, "fetch_once", lambda url: downloads[url])
     spec = replace(BY_ID["mangrove_restoration_ease_index"], path="https://example.org/Units.zip", params={
-        "folder": "Units", "key": "Type", "values": "https://example.org/Exports.zip",
-        "values_file": "Exports/Index.csv", "values_columns": ["Type", "OVERALL_SCORE"]})
+        "source_inside": "Units", "key": "Type", "values": "https://example.org/Exports.zip",
+        "values_inside": "Exports/Index.csv", "values_columns": ["Type", "OVERALL_SCORE"]})
     data = loader.load_variable(spec, LoadContext(GRID))
     assert data.ok and data.notes == ["2 areas with a value over this grid"]
     assert (data.values[:, 0] == 0.8).all() and (data.values[:, -1] == 0).all()

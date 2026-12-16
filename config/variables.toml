@@ -130,11 +130,11 @@ source = "https://zenodo.org/records/11283186/files/Mangrove_Typology_v3_Composi
 dataset = "Worthington et al. 2024, global biophysical potential for mangrove restoration, v1"
 unit = "dimensionless"
 derive = "area_values"
-folder = "Mangrove_Typology_v3_Composite"  # where the shapefile sits inside the ZIP
-key = "Type"                               # the field that names each unit
+source_inside = "Mangrove_Typology_v3_Composite"           # the shapefile's folder inside that ZIP
+key = "Type"                                               # the field that names each unit
 values = "https://zenodo.org/records/11283186/files/Data%20Exports.zip?download=1"
-values_file = "Data Exports/Restoration_Index_Data.csv"
-values_columns = ["Type", "OVERALL_SCORE"]
+values_inside = "Data Exports/Restoration_Index_Data.csv"  # the table inside that ZIP
+values_columns = ["Type", "OVERALL_SCORE"]                 # area name, value
 
 # ---- Project risk ----
 [accessibility_travel_time]
