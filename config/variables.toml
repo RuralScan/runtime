@@ -168,7 +168,7 @@ dataset = "WDPA (World Database on Protected Areas)"
 unit = "share 0-1"
 derive = "polygon_share"       # the share of each cell inside a polygon
 
-# ---- Added for the suitability curves (evidence t4/curves/agroforestry/cross_family) ----
+# ---- Added for the suitability curves (evidence runtime_inputs/t4/curves/agroforestry/cross_family) ----
 [elevation]
 label = "Elevation"
 source = "gee:USGS/SRTMGL1_003"

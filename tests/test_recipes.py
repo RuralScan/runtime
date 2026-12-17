@@ -37,13 +37,16 @@ def test_agroforestry_cross_family_from_the_evidence():
     assert len(m["curves"]["soil_ph"]["sha256"]) == 64 and m["evidence"]["pinned_commit"]
 
 
-@requires_evidence
-def test_a_variable_with_two_curves_takes_the_one_in_the_data_unit():
-    fam = load_family("agroforestry", "planted_silvoarable", data_units={"slope": "degrees"})
-    assert fam.recipe("slope").unit == "degrees" and fam.recipe("slope").path.name == "slope__degrees.json"
+def test_a_variable_with_two_curves_takes_the_one_in_the_data_unit(tmp_path):
+    root = tmp_path / "recipes"
+    write_recipe(root, "toy", "fam", "slope", [0, 30], [1.0, 0.0], unit="percent")
+    second = write_recipe(tmp_path / "other", "toy", "fam", "slope", [0, 20], [1.0, 0.0], unit="degrees")
+    second.rename(root / "toy" / "fam" / "slope__degrees.json")
+    roles = write_roles(tmp_path / "roles.toml", {"slope": "modulating"})
+    fam = load_family("toy", "fam", root, roles, data_units={"slope": "degrees"})
+    assert fam.recipe("slope").path.name == "slope__degrees.json"
     assert any("slope__degrees.json" in n for n in fam.notes)
-    fam = load_family("agroforestry", "planted_silvoarable")
-    assert fam.recipe("slope").path.name == "slope.json"
+    assert load_family("toy", "fam", root, roles).recipe("slope").path.name == "slope.json"
 
 
 # ------------------------------------------------------------------ one recipe
@@ -61,7 +64,7 @@ def test_toy_family_loads(tmp_path):
     ([3, 2, 1], [0.1, 0.2, 0.3], "strictly increasing"),
     ([1, 2, 3], [0.1, 0.2], "nodes"),
     ([1, 2], [0.1, 1.2], "between 0 and 1"),
-    ([1], [0.5], "at least two nodes"),
+    ([], [], "at least one node"),
 ])
 def test_bad_functions(tmp_path, x, score, msg):
     p = write_recipe(tmp_path, "nbs", "fam", "v", x, score, weight=1)

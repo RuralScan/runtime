@@ -25,8 +25,8 @@ HF_MODES = ("stream", "download")
 
 @dataclass(frozen=True)
 class RunSpec:
-    nbs: str = "agroforestry"            # folder under evidence/t4/curves
-    family: str = "cross_family"         # folder under evidence/t4/curves/<nbs>
+    nbs: str = "agroforestry"            # folder under evidence/runtime_inputs/t4/curves
+    family: str = "cross_family"         # folder under evidence/runtime_inputs/t4/curves/<nbs>
     weights: str = "recipe"              # "recipe" (curve weights renormalised), "equal" or "critic" (from the data)
     outside: str = "evidence"            # beyond the nodes: "evidence" (valid_range rule), "unknown" or "clamp"
 

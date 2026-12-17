@@ -1,6 +1,6 @@
 """Read the suitability curves from the evidence repository, and the runtime's role table.
 
-A curve is one JSON file per variable, ``evidence/t4/curves/<nbs>/<family>/<variable>.json``, fetched from
+A curve is one JSON file per variable, ``evidence/runtime_inputs/t4/curves/<nbs>/<family>/<variable>.json``, fetched from
 RuralScan/evidence at the commit in ``config/evidence.toml`` (``scripts/pull_evidence.py``). It carries the
 suitability function (nodes ``x`` -> ``score``, interpolated linearly), the range where it holds
 (``valid_range``) and, when the evidence gives one, the variable's weight. ``gates.json`` in the same folder
@@ -15,6 +15,8 @@ project cannot change (climate) is *limiting*, what it can manage is *modulating
 their weight; it is renormalised among them so that it sums to 1. A curve whose variable has no role is left
 out of the family (and listed in ``Family.skipped``). The evidence flag ``limiting: true`` means "this curve has
 a hard limit"; it is kept as ``Recipe.hard_limit`` and is NOT the limiting role.
+A flat curve (score 1, a hard limit with no optimum) gets the role "limit only": it rules land out and enters
+neither L nor M.
 """
 from __future__ import annotations
 
@@ -34,12 +36,13 @@ from . import units
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVIDENCE_DIR = REPO_ROOT / "evidence"
 EVIDENCE_CONFIG = REPO_ROOT / "config" / "evidence.toml"
-RECIPES_ROOT = EVIDENCE_DIR / "t4" / "curves"
+RECIPES_ROOT = EVIDENCE_DIR / "runtime_inputs" / "t4" / "curves"
 ROLES_PATH = REPO_ROOT / "config" / "roles.toml"
 GATES_FILE = "gates.json"
 NO_LIMIT = "none"                  # valid_range: no limit on that side
 
 ROLES = ("limiting", "modulating")
+LIMIT_ONLY = "limit only"
 SHAPES = ("linear",)
 REQUIRED = ("practice", "family", "variable", "unit", "shape", "x", "score")
 WEIGHT_MODES = ("recipe", "equal")
@@ -117,8 +120,8 @@ def load_recipe(path: Path | str) -> Recipe:
 
     x = _numbers(raw, "x", where)
     score = _numbers(raw, "score", where)
-    if len(x) < 2:
-        raise RecipeError(f"{where}: a linear function needs at least two nodes")
+    if not x:
+        raise RecipeError(f"{where}: a linear function needs at least one node")
     if len(score) != len(x):
         raise RecipeError(f"{where}: 'x' has {len(x)} nodes but 'score' has {len(score)}")
     if any(b <= a for a, b in pairwise(x)):
@@ -358,7 +361,8 @@ def load_family(nbs: str, family: str, root: Path | str = RECIPES_ROOT,
         chosen.append(r)
     if not chosen:
         raise RecipeError(f"{nbs}/{family}: no curve has a role in {roles_path}")
-    return Family(nbs, family, tuple(chosen), {r.variable: roles[r.variable] for r in chosen},
+    return Family(nbs, family, tuple(chosen),
+                  {r.variable: LIMIT_ONLY if set(r.score) == {1.0} else roles[r.variable] for r in chosen},
                   skipped, tuple(notes))
 
 

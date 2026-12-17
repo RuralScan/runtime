@@ -23,7 +23,8 @@ A curve file:
 
 `recipes.py` validates every file: `x` strictly increasing, one score per node, scores in 0-1, `low <= score <= high`
 when a band is given, `weight` a number or null (not a list), `valid_range` numbers, `"none"` or null, and the file
-sitting in the folder its `practice` and `family` name. `gates.json` is not a curve and is skipped. A file named
+sitting in the folder its `practice` and `family` name. A flat curve (score 1, a hard limit with no optimum, one node per limit) gets the role
+"limit only": it rules land out and enters neither L nor M. `gates.json` is not a curve and is skipped. A file named
 `<variable>__<suffix>.json` is a second curve for the same variable (`slope__degrees.json`); the one in the data's
 unit is used. The evidence commit and the SHA-256 of each file are recorded in every run manifest.
 
