@@ -7,7 +7,6 @@ from nbs_runtime.suitability import (
     NOT_ELIGIBLE,
     OUTSIDE_EVIDENCE,
     SCORED,
-    aggregate_families,
     classify,
     compute,
 )
@@ -77,16 +76,6 @@ def test_outside_share(fam):
     lay = layers([1000, 3000, 400, 1500], [20] * 4, [5] * 4, [0.5] * 4)
     r = compute(fam, lay)
     assert r.outside_share(lay)["rain"] == pytest.approx(0.5)
-
-
-def test_aggregate_families():
-    from types import SimpleNamespace
-    a = SimpleNamespace(S=np.array([0.0, 0.6, np.nan]))
-    b = SimpleNamespace(S=np.array([0.4, 0.8, np.nan]))
-    agg = aggregate_families({"a": a, "b": b})
-    assert agg["mean"][:2] == pytest.approx([0.2, 0.7]) and np.isnan(agg["mean"][2])
-    assert agg["breadth"] == pytest.approx([0.5, 1.0, 0.0])
-    assert agg["quality"][:2] == pytest.approx([0.4, 0.7])
 
 
 def test_classes_zero_is_its_own_class():

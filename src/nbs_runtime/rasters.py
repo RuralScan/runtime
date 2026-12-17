@@ -5,7 +5,7 @@ with a mean.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -25,12 +25,3 @@ def thickness_weighted(layers: Sequence[np.ndarray],
     out = (stack * w).sum(axis=0) / w.sum()
     out[np.isnan(stack).any(axis=0)] = np.nan
     return out
-
-
-def share_sum_warnings(shares: Mapping[int, np.ndarray]) -> list[str]:
-    """The class shares of a cell should add up to 1 wherever the cell has data."""
-    total = sum(shares.values())
-    ok = total[~np.isnan(total)]
-    if ok.size and not (0.99 <= float(np.median(ok)) <= 1.01):
-        return [f"land-cover shares add up to {float(np.median(ok)):.3f} (median), not 1: check the class list"]
-    return []

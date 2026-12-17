@@ -64,9 +64,8 @@ z_j = f_j(x_j)                         linear between the recipe's nodes
   - `"clamp"`: the end score is held everywhere, hard limits included. Labelled when used.
 - **Unknown is never zero.** No data in any input, or unknown land cover, gives `NO_DATA`. Weights are never
   renormalised per pixel.
-- **Families.** Each `<nbs>/<family>` folder is computed on its own. `aggregate_families` summarises several
-  families per cell (mean with failing families counted as 0, breadth, quality), as the worked example does for
-  species. The rule for one layer per practice is still to be agreed.
+- **Families.** Each `<nbs>/<family>` folder is computed on its own. The rule for one layer per
+  practice is still to be agreed.
 
 Pixel states, by precedence: `OUTSIDE_AOI` (outside the study area, only when `inside` is given; left out of every
 count and of the CRITIC sample), `NOT_ELIGIBLE`, `HARD_LIMIT`, `NO_DATA`, `OUTSIDE_EVIDENCE`, `SCORED`. `Result` keeps L, G, M, every z and which limiting variable sets L, so any cell can be
@@ -116,8 +115,7 @@ eligible, for a quick look, and is labelled.
 
 The grid is set per run. A finer grid than the coarsest input adds no information for that input (WorldClim is
 1 km, MODIS NDVI 250 m). Earth Engine's cost is set by the fine pixels it reads (30 m slope, 10 m land cover), not by
-the output resolution. `overview.py` summarises a fine result in coarse blocks (mean of scored cells; thin blocks
-stay unknown); a block is never scored from an averaged input.
+the output resolution.
 
 ## Layout
 
@@ -128,7 +126,7 @@ config/roles.toml  limiting or modulating, per variable
 config/runs/     one TOML per run
 src/nbs_runtime/ recipes.py curves.py units.py suitability.py sensitivity.py   the index
                  eligibility.py plan.py runconfig.py workflow.py     what a run is and its steps
-                 variables.py grid.py aoi.py overview.py viz.py audit.py
+                 variables.py grid.py aoi.py viz.py audit.py
                  data/  variables_loader gee hf cache boundaries synthetic
 scripts/         pull_evidence.py, demo_suitability.py (offline), check_gee.py (tiny-box check)
 notebooks/       01_suitability (the workflow), 02_variable_audit (the variables)

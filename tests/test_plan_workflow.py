@@ -8,7 +8,6 @@ from conftest import requires_evidence
 from nbs_runtime import eligibility as E
 from nbs_runtime.data.variables_loader import LoadContext
 from nbs_runtime.grid import Grid
-from nbs_runtime.overview import block_mean, block_share, make_overview
 from nbs_runtime.plan import plan
 from nbs_runtime.recipes import RECIPES_ROOT, load_family
 from nbs_runtime.runconfig import RunConfig
@@ -149,17 +148,6 @@ def test_save_run_writes_arrays_and_manifest(run, tmp_path):
     assert m["family"]["curves"]["slope"]["sha256"]
     with np.load(tmp_path / "arrays.npz") as z:
         assert z["S"].shape == GRID.shape and "z_slope" in z.files
-
-
-def test_overview_blocks(run):
-    _, _, base = run
-    ov = make_overview(base.S, GRID, 4000)
-    assert ov.S.shape == (-(-GRID.height // 2), -(-GRID.width // 2))
-    with pytest.raises(ValueError):
-        make_overview(base.S, GRID, 3000)
-    a = np.array([[1.0, 3.0], [np.nan, 5.0]])
-    assert block_mean(np.nan_to_num(a), ~np.isnan(a), 2)[0, 0] == pytest.approx(3.0)
-    assert block_share(np.ones((3, 3), bool), 2)[1, 1] == pytest.approx(1.0)
 
 
 def test_figures_are_written(run, tmp_path):
