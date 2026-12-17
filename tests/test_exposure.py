@@ -82,7 +82,7 @@ def test_the_run_file_switches_hazard_x_exposure():
 
 
 def test_road_density_adds_up_to_the_length_of_the_road(tmp_path):
-    import geopandas as gpd
+    gpd = pytest.importorskip("geopandas")
     from shapely.geometry import LineString
 
     from nbs_runtime.data.hf import road_density
