@@ -50,10 +50,16 @@ def excluded(flags: Mapping[str, np.ndarray], rules: Mapping[str, Mapping]) -> n
     return np.where((stack == 1).any(axis=0), 1.0, np.where(np.isnan(stack).any(axis=0), np.nan, 0.0))
 
 
-def threats(nbs: str, family: str, path: Path | str = THREATS) -> dict[str, dict]:
-    """hazard -> the T3 row for this practice: the family's own row where there is one, else the practice's."""
+def practice_rows(path: Path | str, key: str, nbs: str, family: str) -> dict[str, dict]:
+    """`key` -> the row of an evidence table (T3, T6) for this practice: the family's own row where there is one,
+    else the practice's."""
     with Path(path).open(newline="", encoding="utf-8") as stream:
-        rows = [r for r in csv.DictReader(stream) if r["nbs_id"] == nbs]
-    shared = {r["hazard"]: r for r in rows if not r["family"]}
-    own = {r["hazard"]: r for r in rows if r["family"].endswith(f"__{family}")}
+        rows = [row for row in csv.DictReader(stream) if row["nbs_id"] == nbs]
+    shared = {row[key]: row for row in rows if not row["family"]}
+    own = {row[key]: row for row in rows if row["family"].endswith(f"__{family}")}
     return {**shared, **own}
+
+
+def threats(nbs: str, family: str, path: Path | str = THREATS) -> dict[str, dict]:
+    """hazard -> the T3 row for this practice."""
+    return practice_rows(path, "hazard", nbs, family)
