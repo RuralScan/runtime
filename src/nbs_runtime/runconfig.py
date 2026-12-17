@@ -59,6 +59,8 @@ class ProjectRiskSpec:
 @dataclass(frozen=True)
 class OpportunitySpec:
     country: str = ""                    # ISO3 code, for limits that depend on the country. An admin AOI says it itself
+    exposure: bool = True                # count the people exposed to hazards the practice can reduce in the priority
+                                         # (exposure.py); false: the hazard classes alone
 
 
 @dataclass(frozen=True)
