@@ -13,6 +13,7 @@ from typing import Any
 
 from . import units
 from .opportunity import read_rules
+from .project_risk import threats
 from .recipes import RECIPES_ROOT, ROLES_PATH, Family, RecipeError, evidence_problems, load_family
 from .runconfig import RunConfig
 from .space import class_name
@@ -118,6 +119,16 @@ def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
     except (OSError, ValueError) as e:              # a rules file that does not parse is a ValueError too
         p.holds.append(f"project risk: {e}")
         return
+    try:
+        threat = threats(cfg.run.nbs, cfg.run.family)
+    except OSError as e:
+        p.warnings.append(f"project risk: no T3 threats to read the flags by ({e})")
+        threat = {}
+    for hazard in rules:
+        if hazard in threat and rules[hazard]["action"] != "ignore":
+            t = threat[hazard]
+            p.warnings.append(f"project risk: the threat of {hazard} to {cfg.run.nbs} is {t['sensitivity']} "
+                              f"({t['confidence'].replace('_', ' ')} confidence; why: evidence/runtime_inputs/t3/threats.csv)")
     excluding = [v for v, r in rules.items() if r["action"] == "exclude"]
     if excluding:
         p.warnings.append(f"project risk: cells flagged for {', '.join(excluding)} leave the opportunity space, and "

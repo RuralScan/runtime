@@ -307,3 +307,19 @@ def test_the_space_figure_is_written(small, tmp_path):
     s, _ = small
     viz.plot_space(s, GRID, True, tmp_path / "space.png")
     assert (tmp_path / "space.png").stat().st_size > 5000
+
+
+def test_t3_reads_a_flag_for_the_practice_and_a_family_row_wins(tmp_path):
+    table = tmp_path / "threats.csv"
+    table.write_text("nbs_id,family,hazard,sensitivity,confidence,evidence_ids,reason\n"
+                     "agroforestry,,flood_hazard,moderate,low,ev_1,shared\n"
+                     "agroforestry,agroforestry__silvopastoral,flood_hazard,high,medium,ev_2,own\n"
+                     "wetland_management,,flood_hazard,low,high,ev_3,other practice\n", encoding="utf-8")
+    assert project_risk.threats("agroforestry", "cross_family", table)["flood_hazard"]["sensitivity"] == "moderate"
+    assert project_risk.threats("agroforestry", "silvopastoral", table)["flood_hazard"]["sensitivity"] == "high"
+    assert project_risk.threats("riparian_buffer", "planted", table) == {}
+
+
+def test_the_plan_says_how_much_each_flag_threatens_the_practice():
+    warnings = " | ".join(plan(RunConfig.load(CFG)).warnings)
+    assert "project risk: the threat of drought_hazard to agroforestry is moderate" in warnings

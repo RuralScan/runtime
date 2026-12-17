@@ -1,4 +1,9 @@
-"""Project-risk flags from the rules in config/project_risk.toml. Each factor is flagged on its own."""
+"""Project-risk flags from the rules in config/project_risk.toml. Each factor is flagged on its own.
+
+The rules are the same for every practice. T3 in the evidence repository says how much each hazard threatens the
+practice itself, so a flag can be read for the practice; it does not change the rules or their actions.
+"""
+import csv
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
@@ -6,10 +11,12 @@ from pathlib import Path
 import numpy as np
 
 from .data.variables_loader import LoadContext, VariableData, load_variable
+from .recipes import EVIDENCE_DIR
 from .variables import BY_ID
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "project_risk.toml"
 ACTIONS = ("exclude", "warn", "ignore")
+THREATS = EVIDENCE_DIR / "runtime_inputs" / "t3" / "threats.csv"
 
 
 def read_rules(path: Path | str = CONFIG) -> dict[str, dict]:
@@ -41,3 +48,12 @@ def excluded(flags: Mapping[str, np.ndarray], rules: Mapping[str, Mapping]) -> n
     shape = next(iter(flags.values())).shape
     stack = np.stack([flags[v] for v in flags if rules[v]["action"] == "exclude"] or [np.zeros(shape)])
     return np.where((stack == 1).any(axis=0), 1.0, np.where(np.isnan(stack).any(axis=0), np.nan, 0.0))
+
+
+def threats(nbs: str, family: str, path: Path | str = THREATS) -> dict[str, dict]:
+    """hazard -> the T3 row for this practice: the family's own row where there is one, else the practice's."""
+    with Path(path).open(newline="", encoding="utf-8") as stream:
+        rows = [r for r in csv.DictReader(stream) if r["nbs_id"] == nbs]
+    shared = {r["hazard"]: r for r in rows if not r["family"]}
+    own = {r["hazard"]: r for r in rows if r["family"].endswith(f"__{family}")}
+    return {**shared, **own}
