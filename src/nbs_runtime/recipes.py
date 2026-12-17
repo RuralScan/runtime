@@ -43,7 +43,7 @@ NO_LIMIT = "none"                  # valid_range: no limit on that side
 
 ROLES = ("limiting", "modulating")
 LIMIT_ONLY = "limit only"
-SHAPES = ("linear",)
+SHAPES = ("linear", "classes")   # classes: x = class codes, a score per class (no interpolation)
 REQUIRED = ("practice", "family", "variable", "unit", "shape", "x", "score")
 WEIGHT_MODES = ("recipe", "equal")
 
@@ -126,6 +126,8 @@ def load_recipe(path: Path | str) -> Recipe:
         raise RecipeError(f"{where}: 'x' has {len(x)} nodes but 'score' has {len(score)}")
     if any(b <= a for a, b in pairwise(x)):
         raise RecipeError(f"{where}: 'x' must be strictly increasing")
+    if raw["shape"] == "classes" and any(v != int(v) for v in x):
+        raise RecipeError(f"{where}: a classes curve's 'x' must be class codes (whole numbers)")
     if any(not 0.0 <= s <= 1.0 for s in score):
         raise RecipeError(f"{where}: every score must be between 0 and 1")
 
@@ -306,20 +308,12 @@ def _json_bound(b: float | None):
     return b if math.isfinite(b) else NO_LIMIT
 
 
-def _is_terms(path: Path) -> bool:
-    """Whether a JSON file next to the curves holds a category's terms (land_cover.json), not a curve."""
-    try:
-        return json.loads(path.read_text(encoding="utf-8")).get("shape") == "terms"
-    except (json.JSONDecodeError, AttributeError):
-        return False                  # not terms: load_recipe reports what is wrong with it
-
-
 def _curve_files(folder: Path) -> list[Path]:
-    return sorted(p for p in folder.glob("*.json") if p.name != GATES_FILE and not _is_terms(p))
+    return sorted(p for p in folder.glob("*.json") if p.name != GATES_FILE)
 
 
 def discover(root: Path | str = RECIPES_ROOT) -> dict[tuple[str, str], list[Path]]:
-    """Every <nbs>/<family> folder under root and its curve files (gates.json and term files left out)."""
+    """Every <nbs>/<family> folder under root and its curve files (gates.json left out)."""
     root = Path(root)
     found: dict[tuple[str, str], list[Path]] = {}
     for folder in sorted(p for p in root.glob("*/*") if p.is_dir()):
@@ -351,7 +345,8 @@ def load_family(nbs: str, family: str, root: Path | str = RECIPES_ROOT,
     if not files:
         hint = " (run `uv run python scripts/pull_evidence.py`)" if Path(root) == RECIPES_ROOT else ""
         raise RecipeError(f"no curves in {folder}{hint}")
-    loaded = [load_recipe(p) for p in files]
+    # a class curve (land cover) sets which land is eligible (G, eligibility.py), not L or M
+    loaded = [r for r in (load_recipe(p) for p in files) if r.shape != "classes"]
     roles = load_roles(nbs, roles_path)
 
     by_var: dict[str, list[Recipe]] = {}

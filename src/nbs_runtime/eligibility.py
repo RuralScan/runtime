@@ -7,15 +7,13 @@ class is used. A cell with no land-cover data is unknown (NaN), never "not eligi
 """
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
-from .recipes import RECIPES_ROOT
-from .variables import BY_ID
+from .recipes import RECIPES_ROOT, load_recipe
 
 
 @dataclass
@@ -53,32 +51,14 @@ def _gate(share: np.ndarray, min_share: float) -> np.ndarray:
     return np.where(np.isnan(share), np.nan, (share >= min_share - 1e-9).astype(float))
 
 
-@dataclass(frozen=True)
-class EvidenceClasses:
-    classes: tuple[int, ...]          # the eligible WorldCover classes
-    no_class: tuple[str, ...]         # terms listed under "none" in config/variables.toml
-    unknown: tuple[str, ...]          # terms not listed there at all
-    path: Path
+def from_evidence(nbs: str, family: str, root: Path | str = RECIPES_ROOT) -> tuple[tuple[int, ...], Path] | None:
+    """The WorldCover classes the family's land-cover curve scores above 0, and the curve; None when it has none.
 
-
-def from_evidence(nbs: str, family: str, root: Path | str = RECIPES_ROOT,
-                  terms: Mapping[str, Sequence[str]] | None = None) -> EvidenceClasses | None:
-    """The family's eligible classes from the papers' land-cover terms; None when the evidence has none.
-
-    The evidence ships the terms in the papers' words (land_cover.json: included and excluded); what each means in
-    WorldCover is [land_cover.terms] in config/variables.toml. A class an excluded term names is never eligible.
+    The evidence writes land cover as a curve over the WorldCover classes (land_cover.json, shape "classes"),
+    from the land-cover terms of its papers. Like a unit, the class scheme is fixed; the data are read in it.
     """
     path = Path(root) / nbs / family / "land_cover.json"
     if not path.is_file():
         return None
-    found = json.loads(path.read_text(encoding="utf-8"))
-    by_term: dict[str, set[str]] = {}
-    for c, names in (BY_ID["land_cover"].terms if terms is None else terms).items():
-        for name in names:
-            by_term.setdefault(name, set()).add(c)
-    def classes(names: list[str]) -> set[int]:
-        return {int(c) for name in names for c in by_term.get(name, ()) if c != "none"}
-    named = found["included"] + found["excluded"]
-    return EvidenceClasses(tuple(sorted(classes(found["included"]) - classes(found["excluded"]))),
-                           tuple(t for t in named if by_term.get(t) == {"none"}),
-                           tuple(t for t in named if t not in by_term), path)
+    curve = load_recipe(path)
+    return tuple(int(c) for c, s in zip(curve.x, curve.score, strict=True) if s > 0), path

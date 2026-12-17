@@ -42,8 +42,8 @@ class EligibilitySpec:
     mode: str = "apply"                  # "apply" reads land cover; "skip" treats every cell as eligible
     classes: tuple[int, ...] = (20, 30, 40)  # ESA WorldCover classes where the NbS can be implemented
     min_share: float = 0.5               # a cell is eligible when at least this share of it is in `classes`
-    # where `classes` came from: "evidence" (the family's land-cover terms, when the run file sets none),
-    # "run file", or "default" (no land-cover terms in the evidence for this family). Set when loading.
+    # where `classes` came from: "evidence" (the family's land_cover.json, when the run file sets none),
+    # "run file", or "default" (no land-cover curve in the evidence for this family). Set when loading.
     classes_from: str = "default"
 
 
@@ -127,8 +127,8 @@ class RunConfig:
         if "classes" not in d.get("eligibility", {}):
             run = kw.get("run", RunSpec())
             found = eligibility.from_evidence(run.nbs, run.family)
-            if found and found.classes:
-                kw["eligibility"] = replace(kw.get("eligibility", EligibilitySpec()), classes=found.classes,
+            if found and found[0]:
+                kw["eligibility"] = replace(kw.get("eligibility", EligibilitySpec()), classes=found[0],
                                             classes_from="evidence")
         if "data" in d:
             data = dict(d["data"])

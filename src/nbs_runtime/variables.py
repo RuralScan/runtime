@@ -57,7 +57,6 @@ class VarSpec:
     resample: str = "average"          # rasterio name: "average" for continuous values, "mode" for class ids
     derive: str | None = None          # named derivation step (data/variables_loader.py); None = read as is
     params: Mapping[str, Any] = field(default_factory=dict)    # extra inputs of the derivation step
-    terms: Mapping[str, tuple[str, ...]] = field(default_factory=dict)  # class -> the papers' terms it covers
     cmap: str = "viridis"
     kind: str = "continuous"           # or "categorical"
     plausible: tuple[float, float] | None = None
@@ -261,7 +260,7 @@ DISPLAY: dict[str, dict[str, Any]] = {
 }
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "variables.toml"
-_LOAD_KEYS = ("label", "source", "band", "dataset", "unit", "stored_unit", "scale", "resample", "derive", "terms")
+_LOAD_KEYS = ("label", "source", "band", "dataset", "unit", "stored_unit", "scale", "resample", "derive")
 
 
 def read_catalog(path: Path | str = CONFIG) -> tuple[VarSpec, ...]:
@@ -279,8 +278,7 @@ def read_catalog(path: Path | str = CONFIG) -> tuple[VarSpec, ...]:
             dataset=entry.get("dataset", source), unit=entry.get("unit", ""), band=entry.get("band"),
             scale=entry.get("scale", 1.0),
             resample=entry.get("resample", "average"), derive=entry.get("derive"),
-            params={k: v for k, v in entry.items() if k not in _LOAD_KEYS},
-            terms={c: tuple(t) for c, t in entry.get("terms", {}).items()}, **show))
+            params={k: v for k, v in entry.items() if k not in _LOAD_KEYS}, **show))
     return tuple(specs)
 
 

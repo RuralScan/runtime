@@ -115,26 +115,17 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
 
 
 def _land_cover(cfg: RunConfig, p: Plan, recipes_root: Path | str) -> None:
-    """Where the eligible land-cover classes come from, and the evidence's terms that could not be used."""
+    """Where the eligible land-cover classes come from."""
     e = cfg.eligibility
     found = eligibility.from_evidence(cfg.run.nbs, cfg.run.family, recipes_root)
     if e.classes_from == "evidence":
-        p.warnings.append(f"eligibility: land-cover classes {list(e.classes)} from the papers' land-cover terms "
-                          f"(evidence {found.path.name if found else '?'}, mapped in config/variables.toml)")
+        p.warnings.append(f"eligibility: land-cover classes {list(e.classes)} from the evidence's land_cover.json")
     elif e.classes_from == "run file" and found:
         p.warnings.append(f"eligibility: land-cover classes {list(e.classes)} set in the run file, not the "
-                          f"{list(found.classes)} the papers' terms give")
-    elif found:
-        p.warnings.append(f"eligibility: none of the papers' land-cover terms maps to a WorldCover class, so the "
-                          f"default classes {list(e.classes)} are used")
+                          f"{list(found[0])} of the evidence's land_cover.json")
     else:
-        p.warnings.append(f"eligibility: the evidence has no land-cover terms for this family, so the default "
+        p.warnings.append(f"eligibility: no land-cover classes in the evidence for this family, so the default "
                           f"classes {list(e.classes)} are used")
-    if found and found.no_class:
-        p.warnings.append(f"eligibility: land-cover terms with no WorldCover class, ignored: {', '.join(found.no_class)}")
-    if found and found.unknown:
-        p.warnings.append(f"eligibility: land-cover terms not in [land_cover.terms] of config/variables.toml, ignored until added: "
-                          f"{', '.join(found.unknown)}")
 
 
 def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
