@@ -111,11 +111,21 @@ def _hwsd_drainage(spec: VarSpec, ctx: LoadContext) -> VariableData:
     return VariableData(spec, values, origin, [note])
 
 
-def _distance_to_lines(spec: VarSpec, ctx: LoadContext) -> VariableData:
+def _shapefile(spec: VarSpec, ctx: LoadContext):
+    """The shapefile of `source` with the files that go with it, and where it came from."""
     stem = spec.path.rsplit(".", 1)[0]
-    shp, origin = hf.resolve_file(spec.path, ctx.order, ctx.local_roots,
-                                  siblings=[f"{stem}.{e}" for e in ("shx", "dbf", "prj", "cpg")])
+    return hf.resolve_file(spec.path, ctx.order, ctx.local_roots,
+                           siblings=[f"{stem}.{e}" for e in ("shx", "dbf", "prj", "cpg")])
+
+
+def _distance_to_lines(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    shp, origin = _shapefile(spec, ctx)
     return VariableData(spec, hf.road_distance_km(shp, ctx.grid), origin)
+
+
+def _line_density(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    shp, origin = _shapefile(spec, ctx)
+    return VariableData(spec, hf.road_density(shp, ctx.grid), origin)
 
 
 def _events_within(spec: VarSpec, ctx: LoadContext) -> VariableData:
@@ -223,6 +233,7 @@ def _cache_name(spec: VarSpec, extra: str = "") -> str:
 _STEPS = {
     "slope": _slope, "soilgrids_0_30": _soilgrids_0_30, "class_shares": _class_shares,
     "hwsd_drainage": _hwsd_drainage, "distance_to_lines": _distance_to_lines,
+    "line_density": _line_density,
     "events_within": _events_within, "points_within": _points_within, "area_values": _area_values,
     "thermal_season": _thermal_season,
     **dict.fromkeys(zarr_store.STEPS, _zarr),
