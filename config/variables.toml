@@ -301,6 +301,14 @@ scale = 100                    # a 100 m pixel is 0.01 km2
 derive = "annual_composite"
 year = 2020
 
+# this file covers Haiti and the Dominican Republic only; elsewhere the layer does not load
+[road_density]
+label = "Road density"
+source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/osm_road_network/gis_osm_roads_free_1.shp"
+dataset = "OpenStreetMap roads (Geofabrik)"
+unit = "km per km2"
+derive = "line_density"        # km of road line in each cell, per km2
+
 [built_up]
 label = "Built-up share"
 source = "gee:JRC/GHSL/P2023A/GHS_BUILT_S"

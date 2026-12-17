@@ -1,13 +1,15 @@
-"""Hazard x exposure: exposure.py and config/exposure.toml."""
+"""Hazard x exposure: exposure.py."""
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from conftest import requires_evidence
 from nbs_runtime import exposure, project_risk
 from nbs_runtime.data.variables_loader import LoadContext
 from nbs_runtime.grid import Grid
 from nbs_runtime.opportunity import HIGH, LOW, MEDIUM, NONE, NOT_ASSESSED
+from nbs_runtime.runconfig import RunConfig
 from nbs_runtime.space import IN, OUT_CLASS, OUTSIDE_AOI
 from nbs_runtime.workflow import Risk
 
@@ -71,3 +73,25 @@ def test_people_exposed_is_log_people_scaled_over_the_space():
     # fire is not reduced by the practice, so it alone exposes nobody
     alone = exposure.people_exposed(Risk({}, flags, data), {"population": people}, set(), space)
     assert list(alone.classes[0][:7]) == [NONE] * 7
+
+
+def test_the_run_file_switches_hazard_x_exposure():
+    assert RunConfig.from_dict({"run": {"nbs": "toy", "family": "fam"}}).opportunity.exposure
+    off = RunConfig.from_dict({"run": {"nbs": "toy", "family": "fam"}, "opportunity": {"exposure": False}})
+    assert off.opportunity.exposure is False
+
+
+def test_road_density_adds_up_to_the_length_of_the_road(tmp_path):
+    import geopandas as gpd
+    from shapely.geometry import LineString
+
+    from nbs_runtime.data.hf import road_density
+
+    grid = Grid.from_bbox((-72.5, 18.5, -72.4, 18.6), 5000)
+    lat = 18.55
+    road = tmp_path / "roads.shp"
+    gpd.GeoDataFrame(geometry=[LineString([(-72.5, lat), (-72.4, lat)])], crs=4326).to_file(road)
+    density = road_density(road, grid)
+    length_km = 0.1 * 111.32 * np.cos(np.radians(lat))
+    assert (density * grid.cell_area_km2()[:, None]).sum() == pytest.approx(length_km, rel=0.01)
+    assert (density > 0).sum(axis=1).tolist().count(0) == grid.shape[0] - 1        # one row of cells only

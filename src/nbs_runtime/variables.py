@@ -180,6 +180,12 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "YlOrBr",
         "plausible": (0.0, 100000.0),
     },
+    "road_density": {
+        "group": "Project risk",
+        "subgroup": "Exposure",
+        "cmap": "Purples",
+        "plausible": (0.0, 50.0),
+    },
     "built_up": {
         "group": "Project risk",
         "subgroup": "Exposure",

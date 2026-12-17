@@ -1,9 +1,9 @@
-"""Hazard x exposure: the people, built-up land and cropland in each hazard's area, and whether the practice can
+"""Hazard x exposure: the people, built-up land, roads and cropland in each hazard's area, and whether the practice can
 reduce the hazard.
 
 A hazard's area is the part of each cell its project-risk rule flags (config/project_risk.toml); a rule set to ignore
-is left out. The amount exposed is that part times the people (or built-up land, or cropland) of the cell, which
-assumes they are spread evenly over the cell. The practice can reduce a hazard when T6 in the evidence repository
+is left out. The amount exposed is that part times the people (or built-up land, roads, cropland) of the cell,
+which assumes they are spread evenly over the cell. The practice can reduce a hazard when T6 in the evidence repository
 gives it a weight above 0.
 """
 import numpy as np
@@ -18,21 +18,22 @@ from .variables import BY_ID
 
 EFFECTS = EVIDENCE_DIR / "runtime_inputs" / "t6" / "weights.csv"
 EXPOSED = {                                      # what each hazard hurts
-    "flood_hazard": ["population", "built_up"],
-    "coastal_flood_hazard": ["population", "built_up"],
-    "landslide_hazard": ["population", "built_up"],
+    "flood_hazard": ["population", "built_up", "roads"],
+    "coastal_flood_hazard": ["population", "built_up", "roads"],
+    "landslide_hazard": ["population", "built_up", "roads"],
     "wind_cyclone_hazard": ["population", "built_up"],
     "heat_stress_hazard": ["population"],
     "fire_hazard": ["population", "cropland"],
     "drought_hazard": ["cropland"],
 }
-UNITS = {"population": "people", "built_up": "km² built-up", "cropland": "km² cropland"}
+UNITS = {"population": "people", "built_up": "km² built-up", "roads": "km of road", "cropland": "km² cropland"}
+LAYERS = {"population": "population", "built_up": "built_up", "roads": "road_density"}   # per km2 of a cell
 CROPLAND = 40                                    # ESA WorldCover
 NO_RISK, RISK, REDUCIBLE = 0, 1, 2
 CLASSES = {NO_RISK: "no exposed hazard", RISK: "climate risk", REDUCIBLE: "climate risk the practice can reduce"}
 
-# An opportunity variable like the nine of config/opportunity.toml, so priority and hotspots weigh it. Its weight is
-# the switch: 0 leaves the opportunity space to the hazard classes alone.
+# An opportunity variable like the nine of config/opportunity.toml, so priority and hotspots weigh it. The run file
+# switches it: [opportunity] exposure = false leaves the priority to the hazard classes alone.
 PEOPLE_EXPOSED = Rule(
     "people_exposed", "People exposed to hazards the practice can reduce",
     "People in the area of the hazards the practice can reduce (T6), the most any one hazard reaches. log(1 + people), "
@@ -50,12 +51,13 @@ def reducible(nbs: str, family: str, path=EFFECTS) -> set[str]:
 
 
 def load_amounts(ctx: LoadContext, land_cover: VariableData | None = None) -> dict[str, np.ndarray]:
-    """People, km² of built-up land and km² of cropland in each cell. A layer that does not load is left out.
+    """People, km² of built-up land, km of road and km² of cropland in each cell. A layer that does not load is left
+    out (the road file covers Haiti and the Dominican Republic only).
     `land_cover`: the layer the run already loaded for eligibility, if it did."""
     area = cell_area(ctx.grid)
     amounts = {}
-    for name in ("population", "built_up"):
-        layer = load_variable(BY_ID[name], ctx)
+    for name, variable in LAYERS.items():
+        layer = load_variable(BY_ID[variable], ctx)
         if layer.ok:
             amounts[name] = layer.values * area
     land_cover = land_cover or load_variable(BY_ID["land_cover"], ctx)

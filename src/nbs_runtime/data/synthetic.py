@@ -35,7 +35,7 @@ _SYNTH_RANGE = {
     "elevation": (0.0, 2600.0), "ndvi": (0.1, 0.85),
     "tree_canopy_cover": (0.0, 95.0), "accessibility_travel_time": (15.0, 900.0),
     "distance_to_road": (0.0, 25.0), "electrification_index": (0.0, 6.0),
-    "population": (-200.0, 900.0), "built_up": (-0.3, 0.4),
+    "population": (-200.0, 900.0), "built_up": (-0.3, 0.4), "road_density": (-1.0, 3.0),
     # Hazards sit at their minimum over most land (no flood, no fire, no protected area), with some land past
     # the starting limits of config/project_risk.toml. A range that starts below the variable's plausible
     # minimum is cut off there, which gives that flat part.

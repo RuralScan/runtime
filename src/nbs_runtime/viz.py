@@ -604,7 +604,7 @@ def plot_climate_risk(classes, space, grid: Grid, synthetic: bool = False, out_p
         ax.tick_params(labelsize=7)
     fig.legend(handles=[mpatches.Patch(facecolor=c, edgecolor="#999999", label=exposure.CLASSES[k])
                         for k, c in colors.items()], loc="lower center", ncol=3, fontsize=8, frameon=False)
-    fig.suptitle(_prefix(synthetic) + "Climate risk: hazards on people, buildings or cropland", fontsize=12,
+    fig.suptitle(_prefix(synthetic) + "Climate risk: hazards on people, buildings, roads or cropland", fontsize=12,
                  fontweight="bold")
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     return _save(fig, out_path)
@@ -614,7 +614,8 @@ def plot_exposed(most, grid: Grid, synthetic: bool = False, out_path: Path | Non
     """One map per kind of exposure (exposure.assess): the most any one hazard reaches in each cell."""
     from . import exposure
 
-    shown = {"population": ("People", "YlOrBr"), "built_up": ("Built-up land", "Greys"), "cropland": ("Cropland", "YlGn")}
+    shown = {"population": ("People", "YlOrBr"), "built_up": ("Built-up land", "Greys"), "roads": ("Roads", "Purples"),
+             "cropland": ("Cropland", "YlGn")}
     fig, axes = _panels(len(most))
     for ax, (name, values) in zip(axes, most.items(), strict=False):
         title, cmap = shown[name]
