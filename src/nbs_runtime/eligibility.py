@@ -9,8 +9,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
+
+from .recipes import RECIPES_ROOT, load_recipe
 
 
 @dataclass
@@ -46,3 +49,16 @@ def everywhere(shape: tuple[int, ...]) -> Eligibility:
 
 def _gate(share: np.ndarray, min_share: float) -> np.ndarray:
     return np.where(np.isnan(share), np.nan, (share >= min_share - 1e-9).astype(float))
+
+
+def from_evidence(nbs: str, family: str, root: Path | str = RECIPES_ROOT) -> tuple[tuple[int, ...], Path] | None:
+    """The WorldCover classes the family's land-cover curve scores above 0, and the curve; None when it has none.
+
+    The evidence writes land cover as a curve over the WorldCover classes (land_cover.json, shape "classes"),
+    from the land-cover terms of its papers. Like a unit, the class scheme is fixed; the data are read in it.
+    """
+    path = Path(root) / nbs / family / "land_cover.json"
+    if not path.is_file():
+        return None
+    curve = load_recipe(path)
+    return tuple(int(c) for c, s in zip(curve.x, curve.score, strict=True) if s > 0), path

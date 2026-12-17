@@ -26,8 +26,9 @@ def test_evidence_curves_are_readable():
 def test_agroforestry_cross_family_from_the_evidence():
     fam = load_family("agroforestry", "cross_family")
     # Pete's review of evidence #176: the regional rainfall, elevation and slope tables do not score family-wide
-    assert set(fam.variables) == {"ndvi", "soil_ph", "soil_organic_carbon"}
-    assert not fam.limiting and "aridity_index" not in fam.variables           # aridity withheld whole (#166)
+    assert set(fam.variables) == {"ndvi", "soil_ph", "soil_organic_carbon", "soil_drainage"}
+    assert [r.variable for r in fam.limiting] == ["soil_drainage"]
+    assert "aridity_index" not in fam.variables                                 # aridity withheld whole (#166)
     w = fam.modulating_weights("equal")
     assert set(w) == {"ndvi", "soil_ph", "soil_organic_carbon"} and sum(w.values()) == pytest.approx(1)
     if fam.unweighted:                                   # the pinned evidence gives no weight for slope and ndvi
