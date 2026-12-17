@@ -345,8 +345,9 @@ def load_family(nbs: str, family: str, root: Path | str = RECIPES_ROOT,
     if not files:
         hint = " (run `uv run python scripts/pull_evidence.py`)" if Path(root) == RECIPES_ROOT else ""
         raise RecipeError(f"no curves in {folder}{hint}")
-    # a class curve (land cover) sets which land is eligible (G, eligibility.py), not L or M
-    loaded = [r for r in (load_recipe(p) for p in files) if r.shape != "classes"]
+    # land cover sets which land is eligible (G, eligibility.py), not L or M. Other class curves (drainage) score
+    # like any curve: the data is whole class codes, so the line between codes is never read
+    loaded = [r for r in (load_recipe(p) for p in files) if r.variable != "land_cover"]
     roles = load_roles(nbs, roles_path)
 
     by_var: dict[str, list[Recipe]] = {}

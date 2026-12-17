@@ -5,6 +5,7 @@ import pytest
 
 from conftest import requires_evidence
 from nbs_runtime import eligibility
+from nbs_runtime.curves import evaluate
 from nbs_runtime.eligibility import from_evidence
 from nbs_runtime.plan import plan
 from nbs_runtime.recipes import RecipeError, load_family, load_recipe
@@ -67,3 +68,11 @@ def test_the_plan_says_where_the_land_cover_classes_come_from():
     assert cfg.eligibility.classes == (30, 40)
     p = plan(cfg)
     assert any("from the evidence's land_cover.json" in w for w in p.warnings)
+
+
+@requires_evidence
+def test_drainage_is_a_limiting_class_curve():
+    fam = load_family("agroforestry", "cross_family")
+    drainage = next(r for r in fam.recipes if r.variable == "soil_drainage")
+    assert fam.roles["soil_drainage"] == "limiting"
+    assert list(evaluate(drainage, [1, 3, 4, 5, 7])) == [1.0, 1.0, 1.0, 0.0, 0.0]
