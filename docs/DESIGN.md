@@ -16,20 +16,16 @@ A curve file:
 ```json
 {
   "practice": "agroforestry", "family": "cross_family", "variable": "slope", "unit": "percent",
-  "shape": "linear", "x": [2.5, 4.0, ...], "score": [1.0, 0.985, ...], "low": [...], "high": [...],
-  "valid_range": ["none", 35.0], "limiting": true, "weight": null, "pct_of_papers": 31, "papers": [...]
+  "shape": "linear", "x": [2.5, 4.0, ...], "score": [1.0, 0.985, ...],
+  "valid_range": ["none", 35.0], "weight": null, "source": "..."
 }
 ```
 
-`recipes.py` validates every file: `x` strictly increasing, one score per node, scores in 0-1, `low <= score <= high`
-when a band is given, `weight` a number or null (not a list), `valid_range` numbers, `"none"` or null, and the file
+`recipes.py` validates every file: `x` strictly increasing, one score per node, scores in 0-1, `weight` a number or null (not a list), `valid_range` numbers, `"none"` or null, and the file
 sitting in the folder its `practice` and `family` name. A flat curve (score 1, a hard limit with no optimum, one node per limit) gets the role
 "limit only": it rules land out and enters neither L nor M. A file named
 `<variable>__<suffix>.json` is a second curve for the same variable (`slope__degrees.json`); the one in the data's
 unit is used. The evidence commit and the SHA-256 of each file are recorded in every run manifest.
-
-The evidence's `limiting: true` means "this curve has a hard limit". It is kept as `Recipe.hard_limit` and is not
-the limiting role, which comes from `config/roles.toml`.
 
 ## The index (approach 3)
 

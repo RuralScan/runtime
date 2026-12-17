@@ -89,8 +89,6 @@ def plot_curves(family, layers: Mapping[str, np.ndarray] | None = None, out_path
                 out = np.mean((v < x[0]) | (v > x[-1]))
                 ax.text(0.02, 0.04, f"{out:.0%} of cells beyond the nodes", transform=ax.transAxes,
                         fontsize=8, color="#555555")
-        if r.low and r.high:
-            ax.fill_between(x, r.low, r.high, color=color, alpha=0.15, lw=0)
         ax.plot(x, r.score, "-o", color=color, lw=2, ms=4, zorder=3)
         ax.axvspan(lo, x[0], color=GREY, alpha=0.5, lw=0)
         ax.axvspan(x[-1], hi, color=GREY, alpha=0.5, lw=0)
