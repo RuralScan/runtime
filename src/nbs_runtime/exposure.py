@@ -66,30 +66,32 @@ def load_amounts(ctx: LoadContext, land_cover: VariableData | None = None) -> di
     return amounts
 
 
+def exposed(risk, amounts) -> dict[tuple[str, str], np.ndarray]:
+    """(hazard, what it hurts) -> the amount in the hazard's area in each cell. A hazard with no flag (its rule is
+    ignored or its layer did not load) and an amount that did not load are left out."""
+    out = {}
+    for hazard, names in EXPOSED.items():
+        if hazard in risk.flags:
+            share = np.where(np.isnan(risk.flags[hazard]), 0.0, np.nan_to_num(risk.data[hazard].values))
+            out |= {(hazard, name): share * np.nan_to_num(amounts[name]) for name in names if name in amounts}
+    return out
+
+
 def assess(risk, amounts, can_reduce, space) -> tuple[list[dict], np.ndarray, dict[str, np.ndarray]]:
     """One row per hazard and what it hurts, with the amount in the study area and in the opportunity space; a map of
-    CLASSES; and per kind of exposure (people, built-up, cropland) a map of the most any one hazard reaches, so
-    nothing is counted twice where hazards overlap. Maps are NaN outside the study area."""
-    rows = []
-    most = {}
+    CLASSES; and per kind of exposure a map of the most any one hazard reaches, so nothing is counted twice where
+    hazards overlap. Maps are NaN outside the study area."""
+    rows, most = [], {}
     reduced, other = np.zeros(space.state.shape, bool), np.zeros(space.state.shape, bool)
-    for hazard, exposed in EXPOSED.items():
-        if hazard not in risk.flags:             # its rule is ignored, or its layer did not load
-            continue
-        flags = risk.flags[hazard]
-        share = np.where(np.isnan(flags), 0.0, np.nan_to_num(risk.data[hazard].values))
-        for name in exposed:
-            if name not in amounts:
-                continue
-            amount = share * np.nan_to_num(amounts[name])
-            rows.append({"hazard": hazard, "exposed": name, "unit": UNITS[name], "can_reduce": hazard in can_reduce,
-                         "study_area": float(amount.sum()), "space": float(amount[space.inside].sum())})
-            most[name] = np.fmax(most.get(name, amount), amount)
-            hit = (flags == 1) & (amount > 0)
-            if hazard in can_reduce:
-                reduced |= hit
-            else:
-                other |= hit
+    for (hazard, name), amount in exposed(risk, amounts).items():
+        rows.append({"hazard": hazard, "exposed": name, "can_reduce": hazard in can_reduce,
+                     "study_area": float(amount.sum()), "space": float(amount[space.inside].sum())})
+        most[name] = np.fmax(most.get(name, amount), amount)
+        hit = (risk.flags[hazard] == 1) & (amount > 0)
+        if hazard in can_reduce:
+            reduced |= hit
+        else:
+            other |= hit
     outside = space.state == OUTSIDE_AOI
     classes = np.where(reduced, REDUCIBLE, np.where(other, RISK, NO_RISK)).astype(float)
     return rows, np.where(outside, np.nan, classes), {name: np.where(outside, np.nan, values) for name, values in most.items()}
@@ -99,21 +101,17 @@ def people_exposed(risk, amounts, can_reduce, space) -> Classified:
     """PEOPLE_EXPOSED on the grid. The log keeps near-equal counts near-equal and stops one dense town from flattening
     the rest. The scale is relative to the opportunity space: high means many people compared with the rest of it,
     not a fixed number. Cells outside the space are scaled the same way and capped at 0 and 1."""
-    shape = space.state.shape
     if "population" not in amounts:
-        return Classified(PEOPLE_EXPOSED, np.full(shape, NOT_ASSESSED, np.int8), reason="the population layer did not load")
-    people = np.zeros(shape)
-    for hazard in can_reduce & set(risk.flags):
-        if "population" in EXPOSED.get(hazard, []):
-            share = np.where(np.isnan(risk.flags[hazard]), 0.0, np.nan_to_num(risk.data[hazard].values))
-            people = np.fmax(people, share * np.nan_to_num(amounts["population"]))
+        return Classified(PEOPLE_EXPOSED, np.full(space.state.shape, NOT_ASSESSED, np.int8),
+                          reason="the population layer did not load")
+    reached = [amount for (hazard, name), amount in exposed(risk, amounts).items() if name == "population" and hazard in can_reduce]
+    logged = np.log1p(np.fmax.reduce(reached) if reached else np.zeros(space.state.shape))
     study = space.state != OUTSIDE_AOI
-    exposed = study & (people > 0)
-    logged = np.log1p(people)
-    reference = logged[exposed & space.inside]
+    anyone = study & (logged > 0)
+    reference = logged[anyone & space.inside]
     low, high = (reference.min(), reference.max()) if reference.size else (0.0, 0.0)
-    scaled = np.clip((logged - low) / (high - low), 0, 1) if high > low else np.ones(shape)
-    classes = np.select([~study, ~exposed, scaled <= 1 / 3, scaled <= 2 / 3], [NOT_ASSESSED, NONE, LOW, MEDIUM], HIGH)
+    scaled = np.clip((logged - low) / (high - low), 0, 1) if high > low else np.ones(logged.shape)
+    classes = np.select([~study, ~anyone, scaled <= 1 / 3, scaled <= 2 / 3], [NOT_ASSESSED, NONE, LOW, MEDIUM], HIGH)
     shares = np.stack([(classes == c).astype(float) for c in range(len(CLASS_NAMES))])
     shares[:, ~study] = np.nan
     return Classified(PEOPLE_EXPOSED, classes.astype(np.int8), shares, origin="exposure.py",
