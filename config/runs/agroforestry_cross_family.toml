@@ -26,7 +26,7 @@ resolution_m = 1000
 [eligibility]
 mode = "apply"              # apply: read ESA WorldCover | skip: every cell eligible (quick look)
 # classes = [20, 30, 40]    # ESA WorldCover classes. Unset: from the papers' land-cover terms, mapped in
-                            # config/land_cover_terms.toml. Set them here to override the evidence.
+                            # [land_cover.terms] of config/variables.toml. Set them here to override the evidence.
 min_share = 0.5             # a cell is eligible when these classes cover at least half of it
 
 [space]

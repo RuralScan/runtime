@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import land_cover, units
+from . import eligibility, units
 from .opportunity import read_rules
 from .project_risk import threats
 from .recipes import RECIPES_ROOT, ROLES_PATH, Family, RecipeError, evidence_problems, load_family
@@ -117,10 +117,10 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
 def _land_cover(cfg: RunConfig, p: Plan, recipes_root: Path | str) -> None:
     """Where the eligible land-cover classes come from, and the evidence's terms that could not be used."""
     e = cfg.eligibility
-    found = land_cover.from_evidence(cfg.run.nbs, cfg.run.family, recipes_root)
+    found = eligibility.from_evidence(cfg.run.nbs, cfg.run.family, recipes_root)
     if e.classes_from == "evidence":
         p.warnings.append(f"eligibility: land-cover classes {list(e.classes)} from the papers' land-cover terms "
-                          f"(evidence {found.path.name if found else '?'}, mapped in config/land_cover_terms.toml)")
+                          f"(evidence {found.path.name if found else '?'}, mapped in config/variables.toml)")
     elif e.classes_from == "run file" and found:
         p.warnings.append(f"eligibility: land-cover classes {list(e.classes)} set in the run file, not the "
                           f"{list(found.classes)} the papers' terms give")
@@ -133,7 +133,7 @@ def _land_cover(cfg: RunConfig, p: Plan, recipes_root: Path | str) -> None:
     if found and found.no_class:
         p.warnings.append(f"eligibility: land-cover terms with no WorldCover class, ignored: {', '.join(found.no_class)}")
     if found and found.unknown:
-        p.warnings.append(f"eligibility: land-cover terms not in config/land_cover_terms.toml, ignored until added: "
+        p.warnings.append(f"eligibility: land-cover terms not in [land_cover.terms] of config/variables.toml, ignored until added: "
                           f"{', '.join(found.unknown)}")
 
 

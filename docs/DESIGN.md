@@ -111,8 +111,8 @@ is a hold.
 **Eligibility** (`eligibility.py`) reads the class shares: a cell is eligible when the eligible classes cover at
 least `min_share` of it. Changing the classes never needs a new extraction. `mode = "skip"` treats every cell as
 eligible, for a quick look, and is labelled. The eligible classes come from the evidence: each family's
-`land_cover.json` lists the papers' included and excluded land-cover terms, `config/land_cover_terms.toml` maps
-each term to WorldCover classes (`land_cover.py`), and a class an excluded term names is never eligible. A run
+`land_cover.json` lists the papers' included and excluded land-cover terms, `[land_cover.terms]` in `config/variables.toml`
+maps each term to WorldCover classes (`eligibility.from_evidence`), and a class an excluded term names is never eligible. A run
 file's `[eligibility] classes` overrides them; a family with no terms uses the default. The plan says which.
 
 ## Resolution

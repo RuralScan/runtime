@@ -1,14 +1,14 @@
-"""Eligible land cover from the papers' terms: the evidence's land_cover.json, mapped in config/land_cover_terms.toml."""
+"""Eligible land cover from the papers' terms: the evidence's land_cover.json, mapped in [land_cover.terms] of config/variables.toml."""
 import json
-import tomllib
 
 from conftest import requires_evidence
-from nbs_runtime import land_cover
-from nbs_runtime.land_cover import TERMS_PATH, from_evidence
+from nbs_runtime import eligibility
+from nbs_runtime.eligibility import from_evidence
 from nbs_runtime.plan import plan
 from nbs_runtime.rasters import WORLDCOVER_CODES
 from nbs_runtime.recipes import discover, load_family
 from nbs_runtime.runconfig import RunConfig
+from nbs_runtime.variables import BY_ID
 from recipe_helpers import toy_family
 
 
@@ -39,15 +39,16 @@ def test_a_terms_file_is_not_a_curve(tmp_path):
     assert "land_cover" not in [r.variable for r in load_family("toy", "fam", root, roles).recipes]
 
 
-def test_every_mapped_class_is_a_worldcover_class():
-    table = tomllib.loads(TERMS_PATH.read_text(encoding="utf-8"))["terms"]
-    assert {c for classes in table.values() for c in classes} <= set(WORLDCOVER_CODES)
+def test_every_term_is_under_a_worldcover_class():
+    terms = BY_ID["land_cover"].terms
+    assert {int(c) for c in terms if c != "none"} <= set(WORLDCOVER_CODES)
+    assert "terms" not in BY_ID["land_cover"].params      # editing the terms never changes the data's cache key
 
 
 def test_classes_come_from_the_evidence_unless_the_run_file_sets_them(tmp_path, monkeypatch):
     root, _ = toy_family(tmp_path)
     write_terms(root, ["cropland", "scrub"], [])
-    monkeypatch.setattr(land_cover, "from_evidence", lambda nbs, family: from_evidence(nbs, family, root))
+    monkeypatch.setattr(eligibility, "from_evidence", lambda nbs, family: from_evidence(nbs, family, root))
     run = {"run": {"nbs": "toy", "family": "fam"}}
     from_terms = RunConfig.from_dict(run).eligibility
     assert (from_terms.classes, from_terms.classes_from) == ((20, 40), "evidence")

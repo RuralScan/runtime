@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
-from . import land_cover
+from . import eligibility
 from .aoi import AOI
 from .curves import OUTSIDE
 from .project_risk import ACTIONS
@@ -126,7 +126,7 @@ class RunConfig:
             kw["eligibility"] = _build(EligibilitySpec, e, "eligibility")
         if "classes" not in d.get("eligibility", {}):
             run = kw.get("run", RunSpec())
-            found = land_cover.from_evidence(run.nbs, run.family)
+            found = eligibility.from_evidence(run.nbs, run.family)
             if found and found.classes:
                 kw["eligibility"] = replace(kw.get("eligibility", EligibilitySpec()), classes=found.classes,
                                             classes_from="evidence")
