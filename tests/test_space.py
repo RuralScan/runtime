@@ -274,9 +274,9 @@ def test_flags_load_for_every_rule_that_is_not_ignored():
     grid = Grid.from_bbox((-72.6, 18.3, -72.0, 18.8), 2000)
     inside = np.ones(grid.shape, dtype=bool)
     inside[:, :5] = False
-    rules = risk_rules({"volcano_hazard": "ignore"})
+    rules = risk_rules({"volcano_hazard": "ignore", "electrification_index": "warn"})   # night lights: off by default
     risk = load_risk(rules, LoadContext(grid, synthetic=True, verbose=False), inside)
-    assert set(risk.flags) == set(rules) - {"volcano_hazard"} == set(risk.rules) and not risk.errors
+    assert "electrification_index" in risk.flags and set(risk.flags) == set(rules) - {"volcano_hazard"} == set(risk.rules) and not risk.errors
     for flagged in risk.flags.values():
         assert flagged.shape == grid.shape and np.isnan(flagged[:, :5]).all()         # blank outside the study area
         assert set(np.unique(flagged[~np.isnan(flagged)])) <= {0.0, 1.0}
