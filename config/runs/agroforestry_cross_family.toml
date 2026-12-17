@@ -25,7 +25,7 @@ resolution_m = 1000
 
 [eligibility]
 mode = "apply"              # apply: read ESA WorldCover | skip: every cell eligible (quick look)
-classes = [20, 30, 40]      # shrubland, grassland, cropland (the evidence gates say yes to scrub, pasture, cropland)
+classes = [20, 30, 40]      # shrubland, grassland, cropland (the studies describe scrub, pasture and cropland)
 min_share = 0.5             # a cell is eligible when these classes cover at least half of it
 
 [space]

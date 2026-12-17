@@ -135,13 +135,6 @@ def test_modulating_without_weight_blocks_only_recipe_weights(tmp_path):
 
 # ------------------------------------------------------------------ the evidence file format
 
-def test_gates_json_is_not_a_curve(tmp_path):
-    root, roles = toy_family(tmp_path)
-    (root / "toy" / "fam" / "gates.json").write_text('{"gates": []}', encoding="utf-8")
-    assert "gates.json" not in [p.name for p in discover(root)[("toy", "fam")]]
-    load_family("toy", "fam", root, roles)
-
-
 def test_valid_range_none_null_and_numbers(tmp_path):
     p = write_recipe(tmp_path, "nbs", "fam", "v", [1, 2], [0.1, 0.2], valid_range=["none", 35.0], limiting=True)
     r = load_recipe(p)

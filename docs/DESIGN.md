@@ -4,9 +4,9 @@
 
 | | Evidence repository (RuralScan/evidence) | this repository |
 |---|---|---|
-| Owns | Literature, registers, T4 and the curves (`t4/curves.py` and the skills) | Roles, datasets, the index, sensitivity, outputs |
+| Owns | Literature, registers, T4 and the curves (`runtime_inputs/t4/curves.py` and the skills) | Roles, datasets, the index, sensitivity, outputs |
 | Changes curve values? | Yes, by rebuilding them | Never |
-| Delivers | `t4/curves/<nbs>/<family>/<variable>.json` (+ `gates.json`) | Maps, rasters and a manifest per run |
+| Delivers | `runtime_inputs/t4/curves/<nbs>/<family>/<variable>.json` | Maps, rasters and a manifest per run |
 
 The runtime reads the curves at the commit pinned in `config/evidence.toml`; `scripts/pull_evidence.py` fetches
 them into `./evidence/` (ignored by git). `plan()` holds a run when the checkout is missing or at another commit.
@@ -24,7 +24,7 @@ A curve file:
 `recipes.py` validates every file: `x` strictly increasing, one score per node, scores in 0-1, `low <= score <= high`
 when a band is given, `weight` a number or null (not a list), `valid_range` numbers, `"none"` or null, and the file
 sitting in the folder its `practice` and `family` name. A flat curve (score 1, a hard limit with no optimum, one node per limit) gets the role
-"limit only": it rules land out and enters neither L nor M. `gates.json` is not a curve and is skipped. A file named
+"limit only": it rules land out and enters neither L nor M. A file named
 `<variable>__<suffix>.json` is a second curve for the same variable (`slope__degrees.json`); the one in the data's
 unit is used. The evidence commit and the SHA-256 of each file are recorded in every run manifest.
 
@@ -144,6 +144,6 @@ tests/
   soils score 1 and the variable barely discriminates.
 - Roles for the curves left out (aridity, reference ET, bulk density, CEC, subsoil carbon and pH), and data for
   the ones not in `config/variables.toml`.
-- The class gates in `gates.json` (land cover, drainage, texture...) are not read yet; G comes from WorldCover.
+- Host and legal rules arrive as flat curves on yes/no layers and are skipped until those maps exist; G comes from WorldCover.
 - Whether elevation, as a temperature proxy, should be limiting.
 - Recipes and datasets for mangrove and forest restoration.

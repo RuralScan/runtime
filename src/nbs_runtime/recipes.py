@@ -3,8 +3,7 @@
 A curve is one JSON file per variable, ``evidence/runtime_inputs/t4/curves/<nbs>/<family>/<variable>.json``, fetched from
 RuralScan/evidence at the commit in ``config/evidence.toml`` (``scripts/pull_evidence.py``). It carries the
 suitability function (nodes ``x`` -> ``score``, interpolated linearly), the range where it holds
-(``valid_range``) and, when the evidence gives one, the variable's weight. ``gates.json`` in the same folder
-holds class gates and is not a curve.
+(``valid_range``) and, when the evidence gives one, the variable's weight.
 
 ``valid_range`` follows the evidence repository: a number is a hard limit (beyond it the land is unsuitable),
 ``"none"`` means there is no limit on that side, ``null`` means nobody stated one (the end score is held).
@@ -38,7 +37,6 @@ EVIDENCE_DIR = REPO_ROOT / "evidence"
 EVIDENCE_CONFIG = REPO_ROOT / "config" / "evidence.toml"
 RECIPES_ROOT = EVIDENCE_DIR / "runtime_inputs" / "t4" / "curves"
 ROLES_PATH = REPO_ROOT / "config" / "roles.toml"
-GATES_FILE = "gates.json"
 NO_LIMIT = "none"                  # valid_range: no limit on that side
 
 ROLES = ("limiting", "modulating")
@@ -307,11 +305,11 @@ def _json_bound(b: float | None):
 
 
 def _curve_files(folder: Path) -> list[Path]:
-    return sorted(p for p in folder.glob("*.json") if p.name != GATES_FILE)
+    return sorted(folder.glob("*.json"))
 
 
 def discover(root: Path | str = RECIPES_ROOT) -> dict[tuple[str, str], list[Path]]:
-    """Every <nbs>/<family> folder under root and its curve files (gates.json left out)."""
+    """Every <nbs>/<family> folder under root and its curve files."""
     root = Path(root)
     found: dict[tuple[str, str], list[Path]] = {}
     for folder in sorted(p for p in root.glob("*/*") if p.is_dir()):
