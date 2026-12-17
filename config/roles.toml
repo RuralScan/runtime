@@ -17,6 +17,7 @@ elevation = "limiting"            # proxy for temperature
 slope = "modulating"
 ndvi = "modulating"
 soil_ph = "modulating"
+soil_drainage = "limiting"        # a class curve: 0 on the drainage classes the papers leave out
 soil_organic_carbon = "modulating"
 
 [agroforestry]

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import units
+from . import eligibility, units
 from .opportunity import read_rules
 from .project_risk import threats
 from .recipes import RECIPES_ROOT, ROLES_PATH, Family, RecipeError, evidence_problems, load_family
@@ -98,6 +98,8 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
         p.warnings.append("aoi: a bounding box without a recorded source is a placeholder for the real boundary")
     if cfg.eligibility.mode == "skip":
         p.warnings.append("eligibility: SKIPPED, every cell is treated as eligible land cover")
+    else:
+        _land_cover(cfg, p, recipes_root)
     if cfg.run.outside == "clamp":
         p.warnings.append("outside='clamp': values beyond the evidence take the score of the nearest end node")
     if cfg.run.weights == "critic":
@@ -110,6 +112,20 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
     if cells is not None and cells > CELL_WARNING:
         p.warnings.append(f"grid: about {cells:,} cells at {cfg.grid.resolution_m} m; consider a coarser grid")
     return p
+
+
+def _land_cover(cfg: RunConfig, p: Plan, recipes_root: Path | str) -> None:
+    """Where the eligible land-cover classes come from."""
+    e = cfg.eligibility
+    found = eligibility.from_evidence(cfg.run.nbs, cfg.run.family, recipes_root)
+    if e.classes_from == "evidence":
+        p.warnings.append(f"eligibility: land-cover classes {list(e.classes)} from the evidence's land_cover.json")
+    elif e.classes_from == "run file" and found:
+        p.warnings.append(f"eligibility: land-cover classes {list(e.classes)} set in the run file, not the "
+                          f"{list(found[0])} of the evidence's land_cover.json")
+    else:
+        p.warnings.append(f"eligibility: no land-cover classes in the evidence for this family, so the default "
+                          f"classes {list(e.classes)} are used")
 
 
 def _opportunity_space(cfg: RunConfig, p: Plan) -> None:

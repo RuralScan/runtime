@@ -6,7 +6,7 @@
 #   action       "exclude" takes flagged cells out, "warn" keeps them with the flag, "ignore" skips
 #                the rule. Hazards a practice reduces (landslide, flood) are usually "warn".
 #
-# Only the 0.5 m flood depth is agreed. The other numbers, and every action, are starting values.
+# The numbers and actions were set by the project (Brayden Youngberg, 2026-12).
 
 [flood_hazard]
 above = 0.5            # metres of water
@@ -52,6 +52,19 @@ action = "warn"
 above = 0.4            # events a year within 10 km: at least one in the last two years
 min_share = 0.5
 action = "warn"
+
+# implementation: can people and materials reach the site
+[accessibility_travel_time]
+above = 240            # minutes to the nearest city (4 hours), roads and terrain included
+min_share = 0.5
+action = "warn"
+
+# off by default: most practices need no power. Turn it on in a run file for one that does (pumped water
+# harvesting): [project_risk] actions = { electrification_index = "warn" }
+[electrification_index]
+below = 0.5            # nW/cm2/sr: a dark pixel at night, read as no electricity
+min_share = 0.5
+action = "ignore"
 
 # a flag for a closer look, not an exclusion
 [protected_area_status]

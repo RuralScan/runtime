@@ -24,9 +24,8 @@ can settle it. Each item says what the code does today and where to change it. T
 
 ## 2. Project risk
 
-- [ ] **Limits and actions.** Only the 0.5 m flood depth is agreed. Every action is `warn`, so by default no
-  risk removes land. The table in section 5.4 of the guide shows what each rule would remove. To agree: which
-  rules exclude, and their limits.
+- [x] **Limits and actions.** Set by the project (Brayden Youngberg, 2026-12). Every action is `warn`, so by
+  default no risk removes land. The table in section 5.4 of the guide shows what each rule would remove.
 - [ ] **`blank = 0` on the flood and fire layers.** Where the source has no data the layer reads 0 (no flood),
   so those rules are never unknown. That suits the risk screen. The opportunity classes read their own
   flood layer and leave everything under 0.09 m not assessed, so "no data" is never called dry there.

@@ -126,7 +126,8 @@ def explain_pixel(result: Result, family: Family, layers: Mapping[str, Any], row
 class Risk:
     rules: dict[str, dict]                         # the rules applied: those of the run that are not ignored
     flags: dict[str, np.ndarray]                   # variable -> 1 flagged, 0 not, NaN unknown
-    data: dict[str, VariableData]                  # variable -> the layer behind the flag and where it came from
+    data: dict[str, VariableData]                  # variable -> the layer behind the flag: the share of each cell
+                                                   # past the rule's limit (exposure.py counts with it)
     errors: dict[str, str] = field(default_factory=dict)
 
 

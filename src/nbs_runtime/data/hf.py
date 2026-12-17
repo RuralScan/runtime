@@ -356,6 +356,30 @@ def road_distance_km(shapefile: Path | str, grid: Grid, pad_deg: float = 0.5,
     return (np.asarray(dist, dtype=float) / 1000.0).reshape(grid.shape)
 
 
+def road_density(shapefile: Path | str, grid: Grid, piece_deg: float = 0.0005) -> np.ndarray:
+    """Km of road line per km2 of each cell. The lines are cut into pieces of about 50 m (`piece_deg`) and each
+    piece's length is added to the cell its middle falls in, so a piece rarely straddles two cells."""
+    import geopandas as gpd
+    import shapely
+
+    roads = gpd.read_file(str(shapefile), bbox=grid.bbox).explode()
+    if roads.empty:
+        raise ValueError(f"no road lines in this area in {shapefile}: check the file covers it")
+    coordinates, line = shapely.get_coordinates(shapely.segmentize(roads.geometry.values, piece_deg),
+                                                return_index=True)
+    same_line = line[1:] == line[:-1]
+    start, end = coordinates[:-1][same_line], coordinates[1:][same_line]
+    lon, lat = ((start + end) / 2).T
+    step = end - start
+    km = np.hypot(step[:, 0] * 111.32 * np.cos(np.radians(lat)), step[:, 1] * 110.57)
+    size, _, west, _, _, north = grid.crs_transform
+    row, col = ((north - lat) / size).astype(int), ((lon - west) / size).astype(int)
+    inside = (row >= 0) & (row < grid.shape[0]) & (col >= 0) & (col < grid.shape[1])
+    total = np.zeros(grid.shape)
+    np.add.at(total, (row[inside], col[inside]), km[inside])
+    return total / grid.cell_area_km2()[:, None]
+
+
 def fetch_once(url: str, folder: Path | str = FILES_DIR) -> Path:
     """Download a file the first time it is asked for, and return where it is kept (cache/files/)."""
     import urllib.parse

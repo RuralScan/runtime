@@ -40,7 +40,7 @@ NO_LIMIT = "none"                  # valid_range: no limit on that side
 
 ROLES = ("limiting", "modulating")
 LIMIT_ONLY = "limit only"
-SHAPES = ("linear",)
+SHAPES = ("linear", "classes")   # classes: x = class codes, a score per class (no interpolation)
 REQUIRED = ("practice", "family", "variable", "unit", "shape", "x", "score")
 WEIGHT_MODES = ("recipe", "equal")
 
@@ -118,6 +118,8 @@ def load_recipe(path: Path | str) -> Recipe:
         raise RecipeError(f"{where}: 'x' has {len(x)} nodes but 'score' has {len(score)}")
     if any(b <= a for a, b in pairwise(x)):
         raise RecipeError(f"{where}: 'x' must be strictly increasing")
+    if raw["shape"] == "classes" and any(v != int(v) for v in x):
+        raise RecipeError(f"{where}: a classes curve's 'x' must be class codes (whole numbers)")
     if any(not 0.0 <= s <= 1.0 for s in score):
         raise RecipeError(f"{where}: every score must be between 0 and 1")
 
@@ -310,7 +312,9 @@ def load_family(nbs: str, family: str, root: Path | str = RECIPES_ROOT,
     if not files:
         hint = " (run `uv run python scripts/pull_evidence.py`)" if Path(root) == RECIPES_ROOT else ""
         raise RecipeError(f"no curves in {folder}{hint}")
-    loaded = [load_recipe(p) for p in files]
+    # land cover sets which land is eligible (G, eligibility.py), not L or M. Other class curves (drainage) score
+    # like any curve: the data is whole class codes, so the line between codes is never read
+    loaded = [r for r in (load_recipe(p) for p in files) if r.variable != "land_cover"]
     roles = load_roles(nbs, roles_path)
 
     by_var: dict[str, list[Recipe]] = {}

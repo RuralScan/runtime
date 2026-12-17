@@ -578,3 +578,50 @@ def plot_priority(space, priority, threshold: float, grid: Grid, labels: Mapping
                  fontsize=12, fontweight="bold")
     fig.tight_layout()
     return _save(fig, out_path)
+
+
+def plot_climate_risk(classes, space, grid: Grid, synthetic: bool = False, out_path: Path | None = None,
+                      boundary=None):
+    """Hazard x exposure (exposure.CLASSES): over the study area, and only on the cells in the opportunity space."""
+    import matplotlib.colors as mcolors
+    import matplotlib.patches as mpatches
+    import matplotlib.pyplot as plt
+
+    from . import exposure
+
+    colors = {exposure.NO_RISK: "#E8E8E8", exposure.RISK: "#EDA621", exposure.REDUCIBLE: "#17639A"}
+    cmap = mcolors.ListedColormap(list(colors.values())).with_extremes(bad="#FFFFFF")
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5.6))
+    in_space = np.where(space.inside, classes, np.nan)
+    for ax, values, title in zip(axes, (classes, in_space), ("Study area", "Opportunity space"), strict=True):
+        ax.imshow(np.ma.masked_invalid(values), cmap=cmap, vmin=-0.5, vmax=2.5, extent=grid.extent, origin="upper",
+                  interpolation="nearest")
+        if boundary is not None:
+            draw_boundary(ax, boundary)
+        ax.set_title(title, fontsize=10)
+        ax.tick_params(labelsize=7)
+    fig.legend(handles=[mpatches.Patch(facecolor=c, edgecolor="#999999", label=exposure.CLASSES[k])
+                        for k, c in colors.items()], loc="lower center", ncol=3, fontsize=8, frameon=False)
+    fig.suptitle(_prefix(synthetic) + "Climate risk: hazards on people, buildings, roads or cropland", fontsize=12,
+                 fontweight="bold")
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    return _save(fig, out_path)
+
+
+def plot_exposed(most, grid: Grid, synthetic: bool = False, out_path: Path | None = None, boundary=None):
+    """One map per kind of exposure (exposure.assess): the most any one hazard reaches in each cell."""
+    from . import exposure
+
+    shown = {"population": ("People", "YlOrBr"), "built_up": ("Built-up land", "Greys"), "roads": ("Roads", "Purples"),
+             "cropland": ("Cropland", "YlGn")}
+    fig, axes = _panels(len(most))
+    for ax, (name, values) in zip(axes, most.items(), strict=False):
+        title, cmap = shown[name]
+        # the 98th percentile as the top of the scale, so a few dense towns do not leave the rest blank
+        top = float(np.nanpercentile(values, 98)) or None
+        _map(ax, values, grid, f"{title} exposed", cmap, 0, top,
+             f"{exposure.UNITS[name]} per cell", boundary)
+    fig.suptitle(_prefix(synthetic) + "Exposed to the hazards: the most any one hazard reaches", fontsize=12,
+                 fontweight="bold")
+    fig.tight_layout()
+    return _save(fig, out_path)

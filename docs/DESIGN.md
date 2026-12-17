@@ -105,7 +105,10 @@ is a hold.
 
 **Eligibility** (`eligibility.py`) reads the class shares: a cell is eligible when the eligible classes cover at
 least `min_share` of it. Changing the classes never needs a new extraction. `mode = "skip"` treats every cell as
-eligible, for a quick look, and is labelled.
+eligible, for a quick look, and is labelled. The eligible classes come from the evidence: each family's
+`land_cover.json` is a curve over the WorldCover classes (`shape` = `"classes"`), and the classes scoring above 0
+are eligible (`eligibility.from_evidence`). A run file's `[eligibility] classes` overrides them; a family with no
+curve uses the default. The plan says which.
 
 ## Resolution
 

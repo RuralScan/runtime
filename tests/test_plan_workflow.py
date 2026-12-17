@@ -24,11 +24,10 @@ GRID = Grid.from_bbox((-72.6, 18.3, -72.0, 18.8), 2000)
 # ------------------------------------------------------------------ plan
 
 @requires_evidence
-def test_a_family_with_no_limiting_variable_is_held_as_incomplete():
+def test_drainage_is_the_only_limiting_variable_left():
     p = plan(RunConfig.load(CFG))
     # Pete's review of evidence #176 holds the regional rainfall, elevation and slope curves out of shared scoring
-    assert p.family is not None and not p.family.limiting
-    assert p.holds == ["curves: no limiting variable left (no climate support), so the score would be incomplete"]
+    assert [r.variable for r in p.family.limiting] == ["soil_drainage"] and not p.holds
     assert any("units: soil_organic_carbon g/kg -> percent" in w for w in p.warnings)
 
 
@@ -80,7 +79,8 @@ def test_unknown_land_cover_is_no_data_not_ineligible_and_a_hard_limit_rules_out
     fam = load_family("agroforestry", "cross_family")
     lay = {"annual_precipitation": np.full(4, 900.0), "elevation": np.full(4, 800.0),     # curve units
            "slope": np.full(4, 5.0), "ndvi": np.full(4, 0.4),
-           "soil_ph": np.array([6.5, 6.5, 6.5, 11.0]), "soil_organic_carbon": np.full(4, 1.0)}
+           "soil_ph": np.array([6.5, 6.5, 6.5, 11.0]), "soil_organic_carbon": np.full(4, 1.0),
+           "soil_drainage": np.full(4, 3.0)}
     r = compute(fam, lay, eligible=np.array([1.0, 0.0, np.nan, 1.0]), weights="equal", outside="evidence")
     assert list(r.status) == [SCORED, NOT_ELIGIBLE, NO_DATA, HARD_LIMIT]          # pH 11 > 10
     assert r.S[3] == 0.0 and r.hard_limit_counts()["soil_ph"] == 1

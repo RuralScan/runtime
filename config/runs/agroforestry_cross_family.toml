@@ -25,7 +25,9 @@ resolution_m = 1000
 
 [eligibility]
 mode = "apply"              # apply: read ESA WorldCover | skip: every cell eligible (quick look)
-classes = [20, 30, 40]      # shrubland, grassland, cropland (the studies describe scrub, pasture and cropland)
+
+# classes = [20, 30, 40]    # ESA WorldCover classes. Unset: the classes the evidence's land_cover.json
+                            # scores above 0. Set them here to override the evidence
 min_share = 0.5             # a cell is eligible when these classes cover at least half of it
 
 [space]
@@ -41,6 +43,8 @@ actions = {}                # e.g. { protected_area_status = "exclude", volcano_
 [opportunity]               # the classes of the nine opportunity variables are in config/opportunity.toml
 country = "HTI"             # three-letter code: the poverty limits depend on the country's income group.
                             # When [aoi] is an official boundary, its country is used instead.
+exposure = true             # true: hazard x exposure, the people exposed to hazards the practice can reduce count
+                            # in the priority (people_exposed). false: the hazard classes alone
 
 [priority]                  # where to start inside the opportunity space
 weights = {}                # how much each opportunity variable counts, e.g. { flood_hazard = 2, rural_poverty = 1 }.
