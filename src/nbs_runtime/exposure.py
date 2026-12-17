@@ -10,6 +10,7 @@ import numpy as np
 
 from . import eligibility
 from .data.variables_loader import LoadContext, VariableData, load_variable
+from .opportunity import CLASS_NAMES, HIGH, LOW, MEDIUM, NONE, NOT_ASSESSED, Classified, Rule
 from .project_risk import practice_rows
 from .recipes import EVIDENCE_DIR
 from .space import OUTSIDE_AOI, cell_area
@@ -30,6 +31,16 @@ CROPLAND = 40                                    # ESA WorldCover
 NO_RISK, RISK, REDUCIBLE = 0, 1, 2
 CLASSES = {NO_RISK: "no exposed hazard", RISK: "climate risk", REDUCIBLE: "climate risk the practice can reduce"}
 
+# An opportunity variable like the nine of config/opportunity.toml, so priority and hotspots weigh it. Its weight is
+# the switch: 0 leaves the opportunity space to the hazard classes alone.
+PEOPLE_EXPOSED = Rule(
+    "people_exposed", "People exposed to hazards the practice can reduce",
+    "People in the area of the hazards the practice can reduce (T6), the most any one hazard reaches. log(1 + people), "
+    "scaled from 0 (fewest) to 1 (most) over the cells of the opportunity space with anyone exposed: low up to 1/3, "
+    "medium up to 2/3, high above. None where nobody is exposed.",
+    layer="", unit="log people, 0-1", words="computed in exposure.py from GHSL population and the project-risk hazards",
+    status="set by the project (Brayden Youngberg), 17 December 2026",
+    decision="runtime: hazard x exposure, src/nbs_runtime/exposure.py")
 
 
 def reducible(nbs: str, family: str, path=EFFECTS) -> set[str]:
@@ -83,3 +94,27 @@ def assess(risk, amounts, can_reduce, space) -> tuple[list[dict], np.ndarray, di
     classes = np.where(reduced, REDUCIBLE, np.where(other, RISK, NO_RISK)).astype(float)
     return rows, np.where(outside, np.nan, classes), {name: np.where(outside, np.nan, values) for name, values in most.items()}
 
+
+def people_exposed(risk, amounts, can_reduce, space) -> Classified:
+    """PEOPLE_EXPOSED on the grid. The log keeps near-equal counts near-equal and stops one dense town from flattening
+    the rest. The scale is relative to the opportunity space: high means many people compared with the rest of it,
+    not a fixed number. Cells outside the space are scaled the same way and capped at 0 and 1."""
+    shape = space.state.shape
+    if "population" not in amounts:
+        return Classified(PEOPLE_EXPOSED, np.full(shape, NOT_ASSESSED, np.int8), reason="the population layer did not load")
+    people = np.zeros(shape)
+    for hazard in can_reduce & set(risk.flags):
+        if "population" in EXPOSED.get(hazard, []):
+            share = np.where(np.isnan(risk.flags[hazard]), 0.0, np.nan_to_num(risk.data[hazard].values))
+            people = np.fmax(people, share * np.nan_to_num(amounts["population"]))
+    study = space.state != OUTSIDE_AOI
+    exposed = study & (people > 0)
+    logged = np.log1p(people)
+    reference = logged[exposed & space.inside]
+    low, high = (reference.min(), reference.max()) if reference.size else (0.0, 0.0)
+    scaled = np.clip((logged - low) / (high - low), 0, 1) if high > low else np.ones(shape)
+    classes = np.select([~study, ~exposed, scaled <= 1 / 3, scaled <= 2 / 3], [NOT_ASSESSED, NONE, LOW, MEDIUM], HIGH)
+    shares = np.stack([(classes == c).astype(float) for c in range(len(CLASS_NAMES))])
+    shares[:, ~study] = np.nan
+    return Classified(PEOPLE_EXPOSED, classes.astype(np.int8), shares, origin="exposure.py",
+                      dataset="GHSL population x project-risk hazards x T6")

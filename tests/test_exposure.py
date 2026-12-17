@@ -7,7 +7,8 @@ from conftest import requires_evidence
 from nbs_runtime import exposure, project_risk
 from nbs_runtime.data.variables_loader import LoadContext
 from nbs_runtime.grid import Grid
-from nbs_runtime.space import IN, OUT_CLASS
+from nbs_runtime.opportunity import HIGH, LOW, MEDIUM, NONE, NOT_ASSESSED
+from nbs_runtime.space import IN, OUT_CLASS, OUTSIDE_AOI
 from nbs_runtime.workflow import Risk
 
 
@@ -53,3 +54,20 @@ def test_amounts_load_offline():
     amounts = exposure.load_amounts(LoadContext(grid, synthetic=True, verbose=False))
     assert set(amounts) == set(exposure.UNITS) and all(a.shape == grid.shape for a in amounts.values())
 
+
+def test_people_exposed_is_log_people_scaled_over_the_space():
+    # six cells in the space, one outside it and one outside the study area; flood (which the practice reduces) on all
+    flags = {"flood_hazard": np.ones((1, 8)), "fire_hazard": np.ones((1, 8))}
+    data = {"flood_hazard": SimpleNamespace(values=np.ones((1, 8))), "fire_hazard": SimpleNamespace(values=np.ones((1, 8)))}
+    # log(1 + people) is scaled over the exposed cells of the space, from 20 people (0) to 10,000 (1): the cuts
+    # at 1/3 and 2/3 fall near 160 and 1,300 people
+    people = np.array([[0.0, 20, 22, 500, 1000, 10000, 1e6, 50]])
+    state = np.array([[IN] * 6 + [OUT_CLASS, OUTSIDE_AOI]])
+    space = SimpleNamespace(state=state, inside=state == IN)
+    variable = exposure.people_exposed(Risk({}, flags, data), {"population": people}, {"flood_hazard"}, space)
+    # 20 and 22 people get the same class; a town of a million outside the space does not stretch the scale
+    assert list(variable.classes[0]) == [NONE, LOW, LOW, MEDIUM, MEDIUM, HIGH, HIGH, NOT_ASSESSED]
+    assert np.isnan(variable.shares[:, 0, 7]).all() and variable.assessed
+    # fire is not reduced by the practice, so it alone exposes nobody
+    alone = exposure.people_exposed(Risk({}, flags, data), {"population": people}, set(), space)
+    assert list(alone.classes[0][:7]) == [NONE] * 7
