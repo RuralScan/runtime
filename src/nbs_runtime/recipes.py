@@ -306,12 +306,20 @@ def _json_bound(b: float | None):
     return b if math.isfinite(b) else NO_LIMIT
 
 
+def _is_terms(path: Path) -> bool:
+    """Whether a JSON file next to the curves holds a category's terms (land_cover.json), not a curve."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("shape") == "terms"
+    except (json.JSONDecodeError, AttributeError):
+        return False                  # not terms: load_recipe reports what is wrong with it
+
+
 def _curve_files(folder: Path) -> list[Path]:
-    return sorted(p for p in folder.glob("*.json") if p.name != GATES_FILE)
+    return sorted(p for p in folder.glob("*.json") if p.name != GATES_FILE and not _is_terms(p))
 
 
 def discover(root: Path | str = RECIPES_ROOT) -> dict[tuple[str, str], list[Path]]:
-    """Every <nbs>/<family> folder under root and its curve files (gates.json left out)."""
+    """Every <nbs>/<family> folder under root and its curve files (gates.json and term files left out)."""
     root = Path(root)
     found: dict[tuple[str, str], list[Path]] = {}
     for folder in sorted(p for p in root.glob("*/*") if p.is_dir()):

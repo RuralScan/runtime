@@ -33,6 +33,7 @@ cite the specific version you used; the default branch may contain changes made 
 | Curves: function (`x`, `score`, linear), `valid_range` and `weight` per variable | `evidence/runtime_inputs/t4/curves/<nbs>/<family>/<variable>.json`, fetched from [RuralScan/evidence](https://github.com/RuralScan/evidence) at the commit in `config/evidence.toml` | the evidence repository (`t4/curves.py` and the skills) |
 | Role of each variable: `limiting` or `modulating` | `config/roles.toml` (default, with per-NbS overrides) | runtime |
 | Datasets: where each variable is read from, unit, scale | `config/variables.toml` | runtime |
+| Land cover: the papers' terms per family, and what each term means in WorldCover | `evidence/.../<nbs>/<family>/land_cover.json`; `config/land_cover_terms.toml` | evidence; runtime |
 | A run: area, grid, eligible land cover, sensitivity | `config/runs/*.toml` (and the notebook's parameters cell) | user |
 
 The runtime never changes a curve. A curve that does not validate, a modulating variable with no weight (with

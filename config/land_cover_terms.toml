@@ -1,0 +1,102 @@
+# What the papers' land-cover terms mean in ESA WorldCover, the land-cover data of config/variables.toml.
+#
+# The evidence ships each family's terms in the papers' own words
+# (evidence/runtime_inputs/t4/curves/<nbs>/<family>/land_cover.json: `included` and `excluded`). This table says
+# which WorldCover classes each term covers, so the evidence stays free of any dataset. A run's eligible classes
+# are the classes of its included terms minus those of its excluded terms; `[eligibility] classes` in a run file
+# overrides them.
+#
+# [] means the term names no land cover WorldCover can see (a use, a practice or a change): it is reported and
+# ignored. A term missing from this table is reported too: add it here.
+#
+# Drafted by Brayden Youngberg with Claude, 2026-12-17; to be checked by the team.
+#
+# WorldCover: 10 tree cover, 20 shrubland, 30 grassland, 40 cropland, 50 built-up, 60 bare or sparse vegetation,
+#             70 snow and ice, 80 permanent water, 90 herbaceous wetland, 95 mangroves, 100 moss and lichen
+
+[terms]
+# cropland
+"agricultural" = [40]
+"agricultural land" = [40]
+"agriculture" = [40]
+"agriculture/cropland" = [40]
+"agriculture with significant natural vegetation" = [40]
+"arable land" = [40]
+"complex cultivation patterns" = [40]
+"cropland" = [40]
+"cultivated annual crops" = [40]
+"cultivated crops" = [40]
+"depleted farmland" = [40]
+"intensively managed farms" = [40]
+"non-irrigated arable land" = [40]
+"vineyards" = [40]
+
+# grassland and pasture
+"degraded grassland" = [30]
+"extensively managed upland grazing" = [30]
+"grassland" = [30]
+"grassland/herbaceous" = [30]
+"meadows" = [30]
+"native pasture" = [30]
+"native tropical grasslands" = [30]
+"natural grasslands" = [30]
+"pasture" = [30]
+"pasture/grassland" = [30]
+"pasture/hay" = [30]
+"pastures" = [30]
+
+# shrubland
+"moors and heathland" = [20, 30]
+"savanna ecosystems" = [20, 30]
+"sclerophyllous vegetation" = [20]
+"scrub" = [20]
+"shrub land" = [20]
+"shrub vegetation" = [20]
+"shrubland" = [20]
+"transitional woodland-shrub" = [20]
+
+# trees: forest, plantations and tree crops all look like tree cover to WorldCover
+"broad-leaved forest" = [10]
+"coniferous forest" = [10]
+"currently forested areas" = [10]
+"esa tree cover" = [10]
+"forest" = [10]
+"forested" = [10]
+"fruit trees and berry plantations" = [10]
+"hardwood plantation" = [10]
+"mdf" = [10]                          # moderately dense forest (Forest Survey of India)
+"mixed forest" = [10]
+"olive groves" = [10]
+"open forest" = [10]
+"open/degraded forest lands" = [10, 20]
+"pine plantation" = [10]
+"tree crops" = [10]
+"vdf" = [10]                          # very dense forest (Forest Survey of India)
+
+# bare or sparse
+"degraded wasteland" = [20, 60]
+"non-vegetated" = [60]
+"scarce vegetation" = [60]
+"sparsely vegetated areas" = [60]
+
+# built-up, water, wetland, mangrove, tundra
+"industrial" = [50]
+"infrastructure" = [50]
+"settlement" = [50]
+"urban" = [50]
+"urban areas" = [50]
+"water" = [80]
+"water bodies" = [80]
+"wetlands" = [90]
+"mangrove" = [95]
+"tundra" = [100]
+
+# no WorldCover class: a use, a practice, a change, or too broad to place
+"agricultural production" = []        # a use of cropland, not a cover
+"agroforestry" = []                   # the practice itself; could be tree cover or cropland
+"irrigated" = []                      # a practice
+"non-forest" = []                     # everything but forest
+"open area" = []
+"open land" = []
+"recently deforested" = []            # a change, not a cover
+"recently deforested areas" = []

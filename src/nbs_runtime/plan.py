@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import units
+from . import land_cover, units
 from .opportunity import read_rules
 from .project_risk import threats
 from .recipes import RECIPES_ROOT, ROLES_PATH, Family, RecipeError, evidence_problems, load_family
@@ -98,6 +98,8 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
         p.warnings.append("aoi: a bounding box without a recorded source is a placeholder for the real boundary")
     if cfg.eligibility.mode == "skip":
         p.warnings.append("eligibility: SKIPPED, every cell is treated as eligible land cover")
+    else:
+        _land_cover(cfg, p, recipes_root)
     if cfg.run.outside == "clamp":
         p.warnings.append("outside='clamp': values beyond the evidence take the score of the nearest end node")
     if cfg.run.weights == "critic":
@@ -110,6 +112,29 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
     if cells is not None and cells > CELL_WARNING:
         p.warnings.append(f"grid: about {cells:,} cells at {cfg.grid.resolution_m} m; consider a coarser grid")
     return p
+
+
+def _land_cover(cfg: RunConfig, p: Plan, recipes_root: Path | str) -> None:
+    """Where the eligible land-cover classes come from, and the evidence's terms that could not be used."""
+    e = cfg.eligibility
+    found = land_cover.from_evidence(cfg.run.nbs, cfg.run.family, recipes_root)
+    if e.classes_from == "evidence":
+        p.warnings.append(f"eligibility: land-cover classes {list(e.classes)} from the papers' land-cover terms "
+                          f"(evidence {found.path.name if found else '?'}, mapped in config/land_cover_terms.toml)")
+    elif e.classes_from == "run file" and found:
+        p.warnings.append(f"eligibility: land-cover classes {list(e.classes)} set in the run file, not the "
+                          f"{list(found.classes)} the papers' terms give")
+    elif found:
+        p.warnings.append(f"eligibility: none of the papers' land-cover terms maps to a WorldCover class, so the "
+                          f"default classes {list(e.classes)} are used")
+    else:
+        p.warnings.append(f"eligibility: the evidence has no land-cover terms for this family, so the default "
+                          f"classes {list(e.classes)} are used")
+    if found and found.no_class:
+        p.warnings.append(f"eligibility: land-cover terms with no WorldCover class, ignored: {', '.join(found.no_class)}")
+    if found and found.unknown:
+        p.warnings.append(f"eligibility: land-cover terms not in config/land_cover_terms.toml, ignored until added: "
+                          f"{', '.join(found.unknown)}")
 
 
 def _opportunity_space(cfg: RunConfig, p: Plan) -> None:

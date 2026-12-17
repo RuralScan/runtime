@@ -8,10 +8,11 @@ from __future__ import annotations
 import hashlib
 import json
 import tomllib
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
+from . import land_cover
 from .aoi import AOI
 from .curves import OUTSIDE
 from .project_risk import ACTIONS
@@ -41,6 +42,9 @@ class EligibilitySpec:
     mode: str = "apply"                  # "apply" reads land cover; "skip" treats every cell as eligible
     classes: tuple[int, ...] = (20, 30, 40)  # ESA WorldCover classes where the NbS can be implemented
     min_share: float = 0.5               # a cell is eligible when at least this share of it is in `classes`
+    # where `classes` came from: "evidence" (the family's land-cover terms, when the run file sets none),
+    # "run file", or "default" (no land-cover terms in the evidence for this family). Set when loading.
+    classes_from: str = "default"
 
 
 @dataclass(frozen=True)
@@ -118,7 +122,14 @@ class RunConfig:
             e = dict(d["eligibility"])
             if "classes" in e:
                 e["classes"] = tuple(int(c) for c in e["classes"])
+                e["classes_from"] = "run file"
             kw["eligibility"] = _build(EligibilitySpec, e, "eligibility")
+        if "classes" not in d.get("eligibility", {}):
+            run = kw.get("run", RunSpec())
+            found = land_cover.from_evidence(run.nbs, run.family)
+            if found and found.classes:
+                kw["eligibility"] = replace(kw.get("eligibility", EligibilitySpec()), classes=found.classes,
+                                            classes_from="evidence")
         if "data" in d:
             data = dict(d["data"])
             if "order" in data:
