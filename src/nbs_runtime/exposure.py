@@ -1,0 +1,85 @@
+"""Hazard x exposure: the people, built-up land and cropland in each hazard's area, and whether the practice can
+reduce the hazard.
+
+A hazard's area is the part of each cell its project-risk rule flags (config/project_risk.toml); a rule set to ignore
+is left out. The amount exposed is that part times the people (or built-up land, or cropland) of the cell, which
+assumes they are spread evenly over the cell. The practice can reduce a hazard when T6 in the evidence repository
+gives it a weight above 0.
+"""
+import numpy as np
+
+from . import eligibility
+from .data.variables_loader import LoadContext, VariableData, load_variable
+from .project_risk import practice_rows
+from .recipes import EVIDENCE_DIR
+from .space import OUTSIDE_AOI, cell_area
+from .variables import BY_ID
+
+EFFECTS = EVIDENCE_DIR / "runtime_inputs" / "t6" / "weights.csv"
+EXPOSED = {                                      # what each hazard hurts
+    "flood_hazard": ["population", "built_up"],
+    "coastal_flood_hazard": ["population", "built_up"],
+    "landslide_hazard": ["population", "built_up"],
+    "wind_cyclone_hazard": ["population", "built_up"],
+    "heat_stress_hazard": ["population"],
+    "fire_hazard": ["population", "cropland"],
+    "drought_hazard": ["cropland"],
+}
+UNITS = {"population": "people", "built_up": "km² built-up", "cropland": "km² cropland"}
+CROPLAND = 40                                    # ESA WorldCover
+NO_RISK, RISK, REDUCIBLE = 0, 1, 2
+CLASSES = {NO_RISK: "no exposed hazard", RISK: "climate risk", REDUCIBLE: "climate risk the practice can reduce"}
+
+
+
+def reducible(nbs: str, family: str, path=EFFECTS) -> set[str]:
+    """The priorities of T6, hazards among them, that the practice can reduce."""
+    return {priority for priority, row in practice_rows(path, "priority", nbs, family).items()
+            if float(row["weight"]) > 0}
+
+
+def load_amounts(ctx: LoadContext, land_cover: VariableData | None = None) -> dict[str, np.ndarray]:
+    """People, km² of built-up land and km² of cropland in each cell. A layer that does not load is left out.
+    `land_cover`: the layer the run already loaded for eligibility, if it did."""
+    area = cell_area(ctx.grid)
+    amounts = {}
+    for name in ("population", "built_up"):
+        layer = load_variable(BY_ID[name], ctx)
+        if layer.ok:
+            amounts[name] = layer.values * area
+    land_cover = land_cover or load_variable(BY_ID["land_cover"], ctx)
+    if land_cover.ok:
+        cropland = (eligibility.from_shares(land_cover.shares, [CROPLAND]) if land_cover.shares is not None
+                    else eligibility.from_classes(land_cover.values, [CROPLAND]))
+        amounts["cropland"] = cropland.share * area
+    return amounts
+
+
+def assess(risk, amounts, can_reduce, space) -> tuple[list[dict], np.ndarray, dict[str, np.ndarray]]:
+    """One row per hazard and what it hurts, with the amount in the study area and in the opportunity space; a map of
+    CLASSES; and per kind of exposure (people, built-up, cropland) a map of the most any one hazard reaches, so
+    nothing is counted twice where hazards overlap. Maps are NaN outside the study area."""
+    rows = []
+    most = {}
+    reduced, other = np.zeros(space.state.shape, bool), np.zeros(space.state.shape, bool)
+    for hazard, exposed in EXPOSED.items():
+        if hazard not in risk.flags:             # its rule is ignored, or its layer did not load
+            continue
+        flags = risk.flags[hazard]
+        share = np.where(np.isnan(flags), 0.0, np.nan_to_num(risk.data[hazard].values))
+        for name in exposed:
+            if name not in amounts:
+                continue
+            amount = share * np.nan_to_num(amounts[name])
+            rows.append({"hazard": hazard, "exposed": name, "unit": UNITS[name], "can_reduce": hazard in can_reduce,
+                         "study_area": float(amount.sum()), "space": float(amount[space.inside].sum())})
+            most[name] = np.fmax(most.get(name, amount), amount)
+            hit = (flags == 1) & (amount > 0)
+            if hazard in can_reduce:
+                reduced |= hit
+            else:
+                other |= hit
+    outside = space.state == OUTSIDE_AOI
+    classes = np.where(reduced, REDUCIBLE, np.where(other, RISK, NO_RISK)).astype(float)
+    return rows, np.where(outside, np.nan, classes), {name: np.where(outside, np.nan, values) for name, values in most.items()}
+
