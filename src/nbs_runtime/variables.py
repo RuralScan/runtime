@@ -174,6 +174,18 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "inferno",
         "plausible": (0.0, 500.0),
     },
+    "population": {
+        "group": "Project risk",
+        "subgroup": "Exposure",
+        "cmap": "YlOrBr",
+        "plausible": (0.0, 100000.0),
+    },
+    "built_up": {
+        "group": "Project risk",
+        "subgroup": "Exposure",
+        "cmap": "Greys",
+        "plausible": (0.0, 1.0),
+    },
     "protected_area_status": {
         "group": "Project risk",
         "subgroup": "Legal and protection",
