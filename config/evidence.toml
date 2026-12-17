@@ -3,7 +3,7 @@
 # It fetches exactly these paths, at exactly this commit, into ./evidence (ignored by git).
 
 repo = "RuralScan/evidence"
-commit = "a5f378cbef8b00b823ce83d2a6eadc8e81aefc45"    # the full 40 characters
+commit = "a45479860f682c02131a8a511c89abb386c9558f"    # the full 40 characters
 
 # Folders or single files, written as they are in the evidence repository.
 paths = [
