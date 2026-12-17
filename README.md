@@ -30,7 +30,7 @@ cite the specific version you used; the default branch may contain changes made 
 
 | What | Where | Who writes it |
 |---|---|---|
-| Curves: function (`x`, `score`, linear), `valid_range` and `weight` per variable | `evidence/runtime_inputs/t4/curves/<nbs>/<family>/<variable>.json`, fetched from [RuralScan/evidence](https://github.com/RuralScan/evidence) at the commit in `config/evidence.toml` | the evidence repository (`t4/curves.py` and the skills) |
+| Curves: function (`x`, `score`, linear), `valid_range` and `weight` per variable | `evidence/runtime_inputs/t4/curves/<nbs>/<family>/<variable>.json`, fetched from [RuralScan/evidence](https://github.com/RuralScan/evidence) at the commit in `config/evidence.toml` | the evidence repository (`runtime_inputs/t4/curves.py` and the skills) |
 | Role of each variable: `limiting` or `modulating` | `config/roles.toml` (default, with per-NbS overrides) | runtime |
 | Datasets: where each variable is read from, unit, scale | `config/variables.toml` | runtime |
 | Eligible land cover: a curve over the WorldCover classes, 1 where the family can go | `evidence/.../<nbs>/<family>/land_cover.json` (or `[eligibility] classes` in a run file) | evidence (or user) |
@@ -55,7 +55,7 @@ uv run python scripts/demo_suitability.py --png demo.png  # the whole index on s
 Notebooks: select `.venv` as the kernel (VS Code), or `uv run --with jupyter jupyter lab`.
 
 - `notebooks/00_rural_scan_guide.ipynb` is the step-by-step guide, in plain English: every parameter with a
-  worked example, the suitability workflow section by section (curves, gates, roles, eligibility, scores, the
+  worked example, the suitability workflow section by section (curves, hard limits, roles, eligibility, scores, the
   three weighting options including CRITIC, the index, classes and the sensitivity analysis explained in detail),
   then project risk (the rules and one flag per factor) and the opportunity space (the suitability classes
   kept, minus the cells an excluding rule flags, in km² by class and by admin unit). One notebook for every
@@ -82,7 +82,7 @@ classes = classify(result.S)
 
 ## Adding an NbS or a family
 
-1. The curves are in the evidence repository under `t4/curves/<nbs>/<family>/`. Add that path to
+1. The curves are in the evidence repository under `runtime_inputs/t4/curves/<nbs>/<family>/`. Add that path to
    `config/evidence.toml` (or move its commit) and run `scripts/pull_evidence.py`.
 2. Give every new variable a role in `config/roles.toml` (or an override under `[<nbs>]`).
 3. Give every new variable a table in `config/variables.toml` (source, unit, scale).

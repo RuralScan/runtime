@@ -4,9 +4,9 @@
 
 | | Evidence repository (RuralScan/evidence) | this repository |
 |---|---|---|
-| Owns | Literature, registers, T4 and the curves (`t4/curves.py` and the skills) | Roles, datasets, the index, sensitivity, outputs |
+| Owns | Literature, registers, T4 and the curves (`runtime_inputs/t4/curves.py` and the skills) | Roles, datasets, the index, sensitivity, outputs |
 | Changes curve values? | Yes, by rebuilding them | Never |
-| Delivers | `t4/curves/<nbs>/<family>/<variable>.json` (+ `gates.json`) | Maps, rasters and a manifest per run |
+| Delivers | `runtime_inputs/t4/curves/<nbs>/<family>/<variable>.json` | Maps, rasters and a manifest per run |
 
 The runtime reads the curves at the commit pinned in `config/evidence.toml`; `scripts/pull_evidence.py` fetches
 them into `./evidence/` (ignored by git). `plan()` holds a run when the checkout is missing or at another commit.
@@ -16,20 +16,16 @@ A curve file:
 ```json
 {
   "practice": "agroforestry", "family": "cross_family", "variable": "slope", "unit": "percent",
-  "shape": "linear", "x": [2.5, 4.0, ...], "score": [1.0, 0.985, ...], "low": [...], "high": [...],
-  "valid_range": ["none", 35.0], "limiting": true, "weight": null, "pct_of_papers": 31, "papers": [...]
+  "shape": "linear", "x": [2.5, 4.0, ...], "score": [1.0, 0.985, ...],
+  "valid_range": ["none", 35.0], "weight": null, "source": "..."
 }
 ```
 
-`recipes.py` validates every file: `x` strictly increasing, one score per node, scores in 0-1, `low <= score <= high`
-when a band is given, `weight` a number or null (not a list), `valid_range` numbers, `"none"` or null, and the file
+`recipes.py` validates every file: `x` strictly increasing, one score per node, scores in 0-1, `weight` a number or null (not a list), `valid_range` numbers, `"none"` or null, and the file
 sitting in the folder its `practice` and `family` name. A flat curve (score 1, a hard limit with no optimum, one node per limit) gets the role
-"limit only": it rules land out and enters neither L nor M. `gates.json` is not a curve and is skipped. A file named
+"limit only": it rules land out and enters neither L nor M. A file named
 `<variable>__<suffix>.json` is a second curve for the same variable (`slope__degrees.json`); the one in the data's
 unit is used. The evidence commit and the SHA-256 of each file are recorded in every run manifest.
-
-The evidence's `limiting: true` means "this curve has a hard limit". It is kept as `Recipe.hard_limit` and is not
-the limiting role, which comes from `config/roles.toml`.
 
 ## The index (approach 3)
 
@@ -64,9 +60,8 @@ z_j = f_j(x_j)                         linear between the recipe's nodes
   - `"clamp"`: the end score is held everywhere, hard limits included. Labelled when used.
 - **Unknown is never zero.** No data in any input, or unknown land cover, gives `NO_DATA`. Weights are never
   renormalised per pixel.
-- **Families.** Each `<nbs>/<family>` folder is computed on its own. `aggregate_families` summarises several
-  families per cell (mean with failing families counted as 0, breadth, quality), as the worked example does for
-  species. The rule for one layer per practice is still to be agreed.
+- **Families.** Each `<nbs>/<family>` folder is computed on its own. The rule for one layer per
+  practice is still to be agreed.
 
 Pixel states, by precedence: `OUTSIDE_AOI` (outside the study area, only when `inside` is given; left out of every
 count and of the CRITIC sample), `NOT_ELIGIBLE`, `HARD_LIMIT`, `NO_DATA`, `OUTSIDE_EVIDENCE`, `SCORED`. `Result` keeps L, G, M, every z and which limiting variable sets L, so any cell can be
@@ -119,8 +114,7 @@ curve uses the default. The plan says which.
 
 The grid is set per run. A finer grid than the coarsest input adds no information for that input (WorldClim is
 1 km, MODIS NDVI 250 m). Earth Engine's cost is set by the fine pixels it reads (30 m slope, 10 m land cover), not by
-the output resolution. `overview.py` summarises a fine result in coarse blocks (mean of scored cells; thin blocks
-stay unknown); a block is never scored from an averaged input.
+the output resolution.
 
 ## Layout
 
@@ -131,7 +125,7 @@ config/roles.toml  limiting or modulating, per variable
 config/runs/     one TOML per run
 src/nbs_runtime/ recipes.py curves.py units.py suitability.py sensitivity.py   the index
                  eligibility.py plan.py runconfig.py workflow.py     what a run is and its steps
-                 variables.py grid.py aoi.py overview.py viz.py audit.py
+                 variables.py grid.py aoi.py viz.py audit.py
                  data/  variables_loader gee hf cache boundaries synthetic
 scripts/         pull_evidence.py, demo_suitability.py (offline), check_gee.py (tiny-box check)
 notebooks/       01_suitability (the workflow), 02_variable_audit (the variables)
@@ -147,6 +141,6 @@ tests/
   soils score 1 and the variable barely discriminates.
 - Roles for the curves left out (aridity, reference ET, bulk density, CEC, subsoil carbon and pH), and data for
   the ones not in `config/variables.toml`.
-- The class gates in `gates.json` (land cover, drainage, texture...) are not read yet; G comes from WorldCover.
+- Host and legal rules arrive as flat curves on yes/no layers and are skipped until those maps exist; G comes from WorldCover.
 - Whether elevation, as a temperature proxy, should be limiting.
 - Recipes and datasets for mangrove and forest restoration.

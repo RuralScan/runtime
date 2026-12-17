@@ -3,8 +3,7 @@
 A curve is one JSON file per variable, ``evidence/runtime_inputs/t4/curves/<nbs>/<family>/<variable>.json``, fetched from
 RuralScan/evidence at the commit in ``config/evidence.toml`` (``scripts/pull_evidence.py``). It carries the
 suitability function (nodes ``x`` -> ``score``, interpolated linearly), the range where it holds
-(``valid_range``) and, when the evidence gives one, the variable's weight. ``gates.json`` in the same folder
-holds class gates and is not a curve.
+(``valid_range``) and, when the evidence gives one, the variable's weight.
 
 ``valid_range`` follows the evidence repository: a number is a hard limit (beyond it the land is unsuitable),
 ``"none"`` means there is no limit on that side, ``null`` means nobody stated one (the end score is held).
@@ -13,8 +12,7 @@ Here "none" is read as an infinite bound and null as None.
 Roles are not part of the curve. They come from ``config/roles.toml`` and follow the methodology's rule: what a
 project cannot change (climate) is *limiting*, what it can manage is *modulating*. Only modulating variables use
 their weight; it is renormalised among them so that it sums to 1. A curve whose variable has no role is left
-out of the family (and listed in ``Family.skipped``). The evidence flag ``limiting: true`` means "this curve has
-a hard limit"; it is kept as ``Recipe.hard_limit`` and is NOT the limiting role.
+out of the family (and listed in ``Family.skipped``).
 A flat curve (score 1, a hard limit with no optimum) gets the role "limit only": it rules land out and enters
 neither L nor M.
 """
@@ -38,7 +36,6 @@ EVIDENCE_DIR = REPO_ROOT / "evidence"
 EVIDENCE_CONFIG = REPO_ROOT / "config" / "evidence.toml"
 RECIPES_ROOT = EVIDENCE_DIR / "runtime_inputs" / "t4" / "curves"
 ROLES_PATH = REPO_ROOT / "config" / "roles.toml"
-GATES_FILE = "gates.json"
 NO_LIMIT = "none"                  # valid_range: no limit on that side
 
 ROLES = ("limiting", "modulating")
@@ -62,14 +59,9 @@ class Recipe:
     x: tuple[float, ...]
     score: tuple[float, ...]
     weight: float | None
-    low: tuple[float, ...] | None
-    high: tuple[float, ...] | None
     valid_range: tuple[float | None, float | None]   # number: hard limit; +-inf: no limit; None: not stated
-    papers: tuple[str, ...]
     path: Path
     sha256: str
-    hard_limit: bool | None = None     # the evidence's `limiting` flag: the curve has a hard limit
-    pct_of_papers: float | None = None
 
     @property
     def limits(self) -> tuple[float | None, float | None]:
@@ -131,20 +123,6 @@ def load_recipe(path: Path | str) -> Recipe:
     if any(not 0.0 <= s <= 1.0 for s in score):
         raise RecipeError(f"{where}: every score must be between 0 and 1")
 
-    low = high = None
-    for key in ("low", "high"):
-        if key in raw and raw[key] is not None:
-            band = _numbers(raw, key, where)
-            if len(band) != len(x):
-                raise RecipeError(f"{where}: '{key}' must have one value per node")
-            if any(not 0.0 <= s <= 1.0 for s in band):
-                raise RecipeError(f"{where}: every '{key}' value must be between 0 and 1")
-            low, high = (band, high) if key == "low" else (low, band)
-    if low and any(lo > s + 1e-9 for lo, s in zip(low, score, strict=True)):
-        raise RecipeError(f"{where}: 'low' is above 'score' at some node")
-    if high and any(hi < s - 1e-9 for hi, s in zip(high, score, strict=True)):
-        raise RecipeError(f"{where}: 'high' is below 'score' at some node")
-
     weight = raw.get("weight")
     if isinstance(weight, list):
         raise RecipeError(f"{where}: 'weight' must be a number, not a list")
@@ -159,21 +137,10 @@ def load_recipe(path: Path | str) -> Recipe:
     lo = -math.inf if vr[0] == NO_LIMIT else (None if vr[0] is None else float(vr[0]))
     hi = math.inf if vr[1] == NO_LIMIT else (None if vr[1] is None else float(vr[1]))
 
-    hard = raw.get("limiting")
-    if hard is not None and not isinstance(hard, bool):
-        raise RecipeError(f"{where}: 'limiting' must be true, false or absent")
-    pct = raw.get("pct_of_papers")
-    pct = float(pct) if _is_number(pct) else None
-
-    papers = raw.get("papers", [])
-    if not isinstance(papers, list) or not all(isinstance(p, str) for p in papers):
-        raise RecipeError(f"{where}: 'papers' must be a list of strings")
-
     return Recipe(
         practice=raw["practice"], family=raw["family"], variable=raw["variable"],
         unit=raw["unit"], shape=raw["shape"], x=x, score=score, weight=weight,
-        low=low, high=high, valid_range=(lo, hi), papers=tuple(papers), path=path,
-        sha256=hashlib.sha256(data).hexdigest(), hard_limit=hard, pct_of_papers=pct,
+        valid_range=(lo, hi), path=path, sha256=hashlib.sha256(data).hexdigest(),
     )
 
 
@@ -292,8 +259,8 @@ class Family:
             "family": self.family,
             "evidence": {"repo_commit": evidence_commit(), "pinned_commit": pinned_commit()},
             "curves": {r.variable: {"file": r.path.name, "sha256": r.sha256, "unit": r.unit,
-                                    "valid_range": [_json_bound(b) for b in r.valid_range],
-                                    "hard_limit": r.hard_limit} for r in self.recipes},
+                                    "valid_range": [_json_bound(b) for b in r.valid_range]}
+                       for r in self.recipes},
             "skipped": dict(self.skipped),
             "notes": list(self.notes),
             "roles": {v: self.roles[v] for v in self.variables},
@@ -309,11 +276,11 @@ def _json_bound(b: float | None):
 
 
 def _curve_files(folder: Path) -> list[Path]:
-    return sorted(p for p in folder.glob("*.json") if p.name != GATES_FILE)
+    return sorted(folder.glob("*.json"))
 
 
 def discover(root: Path | str = RECIPES_ROOT) -> dict[tuple[str, str], list[Path]]:
-    """Every <nbs>/<family> folder under root and its curve files (gates.json left out)."""
+    """Every <nbs>/<family> folder under root and its curve files."""
     root = Path(root)
     found: dict[tuple[str, str], list[Path]] = {}
     for folder in sorted(p for p in root.glob("*/*") if p.is_dir()):

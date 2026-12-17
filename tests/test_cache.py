@@ -4,7 +4,7 @@ import pytest
 from nbs_runtime.data import gee
 from nbs_runtime.data.cache import LayerCache
 from nbs_runtime.grid import Grid
-from nbs_runtime.rasters import WORLDCOVER_CODES, share_sum_warnings, thickness_weighted
+from nbs_runtime.rasters import thickness_weighted
 
 GRID = Grid.from_bbox((-72.45, 18.45, -72.25, 18.65), 250)
 
@@ -19,18 +19,6 @@ def test_thickness_weighting_and_a_missing_depth():
     assert out[0] == pytest.approx((5 * 10 + 10 * 20 + 15 * 30) / 30)
     assert np.isnan(out[1])                         # no renormalisation onto the other depths
 
-
-def test_class_shares_should_add_up_to_one():
-    rng = np.random.default_rng(0)
-    raw = rng.random((len(WORLDCOVER_CODES), 4, 4))
-    raw /= raw.sum(axis=0)
-    shares = {c: raw[i] for i, c in enumerate(WORLDCOVER_CODES)}
-    assert share_sum_warnings(shares) == []
-    del shares[40]
-    assert share_sum_warnings(shares)
-
-
-# ---- the layer cache ----
 
 def test_cache_round_trip_and_summary(tmp_path):
     cache = LayerCache(tmp_path, GRID, gee.ASSET_IDS)

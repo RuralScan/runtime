@@ -79,12 +79,6 @@ def test_weight_as_list_is_rejected(tmp_path):
         load_recipe(p)
 
 
-def test_band_must_contain_score(tmp_path):
-    p = write_recipe(tmp_path, "nbs", "fam", "v", [1, 2], [0.5, 0.6], low=[0.6, 0.5], high=[0.7, 0.7])
-    with pytest.raises(RecipeError, match="low"):
-        load_recipe(p)
-
-
 def test_folder_must_match(tmp_path):
     p = write_recipe(tmp_path, "nbs", "fam", "v", [1, 2], [0.1, 0.2])
     data = json.loads(p.read_text())
@@ -136,17 +130,10 @@ def test_modulating_without_weight_blocks_only_recipe_weights(tmp_path):
 
 # ------------------------------------------------------------------ the evidence file format
 
-def test_gates_json_is_not_a_curve(tmp_path):
-    root, roles = toy_family(tmp_path)
-    (root / "toy" / "fam" / "gates.json").write_text('{"gates": []}', encoding="utf-8")
-    assert "gates.json" not in [p.name for p in discover(root)[("toy", "fam")]]
-    load_family("toy", "fam", root, roles)
-
-
 def test_valid_range_none_null_and_numbers(tmp_path):
-    p = write_recipe(tmp_path, "nbs", "fam", "v", [1, 2], [0.1, 0.2], valid_range=["none", 35.0], limiting=True)
+    p = write_recipe(tmp_path, "nbs", "fam", "v", [1, 2], [0.1, 0.2], valid_range=["none", 35.0])
     r = load_recipe(p)
-    assert r.valid_range == (-math.inf, 35.0) and r.limits == (None, 35.0) and r.hard_limit is True
+    assert r.valid_range == (-math.inf, 35.0) and r.limits == (None, 35.0)
     p = write_recipe(tmp_path, "nbs", "fam", "v", [1, 2], [0.1, 0.2], valid_range=[100, None])
     assert load_recipe(p).valid_range == (100.0, None)
     p = write_recipe(tmp_path, "nbs", "fam", "v", [1, 2], [0.1, 0.2], valid_range=["no", None])

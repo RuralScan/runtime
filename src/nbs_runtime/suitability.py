@@ -218,31 +218,6 @@ def compute(
                   outside, tuple(drop), notes, hard, crit, None if inside is None else in_area)
 
 
-# --------------------------------------------------------------------------- across families
-
-def aggregate_families(results: Mapping[str, Result]) -> dict[str, np.ndarray]:
-    """Per-pixel summary over families, as the worked example does over species.
-
-    mean     mean S over the families evaluated in the pixel (a family scoring 0 counts as 0)
-    breadth  share of all families with S > 0
-    quality  mean S of the families with S > 0 (0 if none)
-    n_evaluated  number of families evaluated in the pixel; mean is NaN where it is 0
-
-    Provisional: the rule for going from families to one layer per practice is still to be agreed.
-    """
-    stack = np.stack([r.S for r in results.values()])
-    n = stack.shape[0]
-    evaluated = ~np.isnan(stack)
-    n_eval = evaluated.sum(axis=0)
-    filled = np.where(evaluated, stack, 0.0)
-    positive = filled > 0
-    n_pos = positive.sum(axis=0)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        mean = np.where(n_eval > 0, filled.sum(axis=0) / n_eval, np.nan)
-        quality = np.where(n_pos > 0, np.where(positive, filled, 0).sum(axis=0) / n_pos, 0.0)
-    return {"mean": mean, "breadth": n_pos / n, "quality": quality, "n_evaluated": n_eval}
-
-
 # --------------------------------------------------------------------------- classes
 
 @dataclass

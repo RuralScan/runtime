@@ -17,8 +17,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import units
-
 GROUPS = ("Climate variables", "Soil", "Terrain and land", "Project risk", "Opportunity space")
 
 # where a variable is read from
@@ -317,11 +315,3 @@ def select(groups: tuple[str, ...] | list[str] | None = None, skip: tuple[str, .
     """Variables of the chosen groups (all by default), without the ones in `skip`."""
     chosen = [v for v in CATALOG if (groups is None or v.group in groups) and v.id not in skip]
     return chosen if include_slow else [v for v in chosen if v.cost != "slow"]
-
-
-def same_unit(a: str, b: str) -> bool:
-    """Whether a curve's unit and a catalog unit mean the same thing (a few common spellings accepted).
-
-    Units that differ but convert exactly (slope degrees -> percent) are handled in units.py.
-    """
-    return units.same(a, b)
