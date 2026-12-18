@@ -22,6 +22,8 @@ from .workflow import risk_rules
 
 # above this many cells at the chosen resolution, a laptop run or Earth Engine is likely to struggle
 CELL_WARNING = 20_000_000
+# T3 sensitivities that warn, most severe first
+SEVERITY = ["very_high", "high", "moderate", "low"]
 
 
 @dataclass
@@ -140,11 +142,16 @@ def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
     except OSError as e:
         p.warnings.append(f"project risk: no T3 threats to read the flags by ({e})")
         threat = {}
-    for hazard in rules:
-        if hazard in threat and rules[hazard]["action"] != "ignore":
-            t = threat[hazard]
-            p.warnings.append(f"project risk: the threat of {hazard} to {cfg.run.nbs} is {t['sensitivity']} "
-                              f"({t['confidence'].replace('_', ' ')} confidence; why: evidence/runtime_inputs/t3/threats.csv)")
+    # most severe damage first; "none" means the hazard does not harm the practice, so it gets no warning
+    flagged = [h for h in rules if h in threat and rules[h]["action"] != "ignore"
+               and threat[h]["sensitivity"] in SEVERITY]
+    for hazard in sorted(flagged, key=lambda h: SEVERITY.index(threat[h]["sensitivity"])):
+        t = threat[hazard]
+        serious = " (serious)" if t["sensitivity"] in ("very_high", "high") else ""
+        exposure = f" for {t['exposure']}" if t.get("exposure") else ""
+        p.warnings.append(f"project risk{serious}: the threat of {hazard} to {cfg.run.nbs} is {t['sensitivity']}"
+                          f"{exposure} ({t['confidence'].replace('_', ' ')} confidence; "
+                          "why: evidence/runtime_inputs/t3/threats.csv)")
     excluding = [v for v, r in rules.items() if r["action"] == "exclude"]
     if excluding:
         p.warnings.append(f"project risk: cells flagged for {', '.join(excluding)} leave the opportunity space, and "
