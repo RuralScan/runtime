@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from . import eligibility, units
+from .hotspots import evidence_weights
 from .opportunity import read_rules
 from .project_risk import threats
 from .recipes import RECIPES_ROOT, ROLES_PATH, Family, RecipeError, evidence_problems, load_family
@@ -173,6 +174,16 @@ def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
     if no_data:
         p.holds.append(f"priority: {', '.join(no_data)} cannot take a weight, because it has no data in this run; "
                        "give it 0")
-    if not cfg.priority.weights:
-        p.warnings.append("priority: no weights given, so every variable assessed on most of the space counts the "
-                          f"same; a hotspot is a cell with a priority of {cfg.priority.threshold:g} or more")
+    hotspot = f"a hotspot is a cell with a priority of {cfg.priority.threshold:g} or more"
+    if not cfg.priority.weights and cfg.priority.start == "equal":
+        p.warnings.append(f"priority: no weights given, so every variable assessed on most of the space counts the "
+                          f"same; {hotspot}")
+    elif not cfg.priority.weights:
+        try:
+            evidence = evidence_weights(cfg.run.nbs, cfg.run.family)
+        except OSError as e:
+            p.holds.append(f"priority: no T6 weights to start from ({e}); set start = \"equal\" or give weights")
+            return
+        gaps = [v for v in variables if not evidence.get(v)]
+        p.warnings.append("priority: no weights given, so they start from the evidence (T6, 0 to 3)"
+                          + (f"; no graded benefit, so 0: {', '.join(gaps)}" if gaps else "") + f"; {hotspot}")

@@ -69,8 +69,9 @@ class OpportunitySpec:
 
 @dataclass(frozen=True)
 class PrioritySpec:
-    # opportunity variable -> weight; empty = every variable assessed on most of the space counts the same
+    # opportunity variable -> weight; empty = start from `start`, for every variable assessed on most of the space
     weights: dict[str, float] = field(default_factory=dict, hash=False)
+    start: str = "evidence"              # with no weights: "evidence" (T6 for the practice, 0 to 3) or "equal"
     threshold: float = 0.66              # a cell of the space is a hotspot when its priority (0 to 1) reaches this
 
 
@@ -208,6 +209,8 @@ class RunConfig:
             problems.append(f"priority.threshold must be over 0 and at most 1; got {self.priority.threshold}")
         if any(not isinstance(w, (int, float)) or w < 0 for w in self.priority.weights.values()):
             problems.append(f"priority.weights must be numbers from 0 up; got {self.priority.weights}")
+        if self.priority.start not in ("evidence", "equal"):
+            problems.append(f"priority.start must be \"evidence\" or \"equal\"; got {self.priority.start!r}")
         bad = {v: a for v, a in self.project_risk.actions.items() if a not in ACTIONS}
         if bad:
             problems.append(f"project_risk.actions must be one of {ACTIONS}; got {bad}")

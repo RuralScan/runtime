@@ -155,5 +155,27 @@ def test_the_run_file_holds_the_weights_and_the_threshold():
     assert cfg.priority.weights == {} and cfg.priority.threshold == 0.66 and not cfg.validate()
     over = RunConfig.load(CFG, {"priority": {"weights": {"flood_hazard": 2}, "threshold": 0.5}})
     assert over.priority.weights == {"flood_hazard": 2} and over.fingerprint() != cfg.fingerprint()
-    for bad in ({"threshold": 0}, {"threshold": 1.2}, {"weights": {"flood_hazard": -1}}):
+    for bad in ({"threshold": 0}, {"threshold": 1.2}, {"weights": {"flood_hazard": -1}}, {"start": "rank"}):
         assert len(RunConfig.load(CFG, {"priority": bad}).validate()) == 1
+
+
+def test_without_weights_the_evidence_gives_them(classified, tmp_path):
+    table = tmp_path / "weights.csv"
+    table.write_text("nbs_id,family,priority,effect,confidence,weight,evidence_ids,reason\n"
+                     "agroforestry,,flood_hazard,strong_positive,high,3,ev_1,a\n"
+                     "agroforestry,,heat_stress_hazard,slight_positive,low,0,ev_2,b\n", encoding="utf-8")
+    evidence = hotspots.evidence_weights("agroforestry", "cross_family", table)
+    assert evidence == {"flood_hazard": 3.0, "heat_stress_hazard": 0.0}
+    s = the_space()
+    assert hotspots.default_weights(classified, s, evidence) == {"flood_hazard": 3.0}     # ungraded: no weight
+    assert hotspots.default_weights(classified, s, {"heat_stress_hazard": 0.0}) == {    # nothing weighted: equal
+        "flood_hazard": 1.0, "heat_stress_hazard": 1.0}
+
+
+def test_the_plan_names_the_priorities_the_evidence_gives_no_weight():
+    from nbs_runtime.plan import plan
+
+    warning = next(w for w in plan(RunConfig.load(CFG)).warnings if w.startswith("priority: no weights given"))
+    assert "start from the evidence (T6, 0 to 3)" in warning
+    equal = RunConfig.load(CFG, {"priority": {"start": "equal"}})
+    assert any("counts the same" in w for w in plan(equal).warnings)
