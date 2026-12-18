@@ -179,3 +179,15 @@ def test_the_plan_names_the_priorities_the_evidence_gives_no_weight():
     assert "start from the evidence (T6, 0 to 3)" in warning
     equal = RunConfig.load(CFG, {"priority": {"start": "equal"}})
     assert any("counts the same" in w for w in plan(equal).warnings)
+
+
+def test_the_plan_warns_of_each_harm_the_evidence_finds(monkeypatch):
+    from nbs_runtime import plan as plan_module
+
+    rows = {"water_stress": {"effect": "slight_negative", "confidence": "medium", "weight": "0"},
+            "rural_poverty": {"effect": "moderate_positive", "confidence": "high", "weight": "2"}}
+    monkeypatch.setattr(plan_module, "practice_rows", lambda *args: rows)
+    warnings = plan_module.plan(RunConfig.load(CFG)).warnings
+    assert ("trade-off: agroforestry makes water_stress worse (slight negative, medium confidence; "
+            "why: evidence/runtime_inputs/t6/weights.csv)") in warnings
+    assert not any("makes rural_poverty worse" in w for w in warnings)
