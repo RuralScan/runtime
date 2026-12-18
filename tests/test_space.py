@@ -323,3 +323,17 @@ def test_t3_reads_a_flag_for_the_practice_and_a_family_row_wins(tmp_path):
 def test_the_plan_says_how_much_each_flag_threatens_the_practice():
     warnings = " | ".join(plan(RunConfig.load(CFG)).warnings)
     assert "project risk: the threat of drought_hazard to agroforestry is moderate" in warnings
+
+
+def test_t3_warnings_put_serious_threats_first_and_skip_none(monkeypatch):
+    from nbs_runtime import plan as plan_module
+
+    rows = {"drought_hazard": {"sensitivity": "low", "confidence": "medium"},
+            "flood_hazard": {"sensitivity": "none", "confidence": "high"},
+            "fire_hazard": {"sensitivity": "high", "confidence": "low", "exposure": "fire on young stands"}}
+    monkeypatch.setattr(plan_module, "threats", lambda nbs, family: rows)
+    warnings = [w for w in plan(RunConfig.load(CFG)).warnings if "the threat of" in w]
+    assert warnings[0].startswith("project risk (serious): the threat of fire_hazard to agroforestry is high "
+                                  "for fire on young stands (low confidence")
+    assert "drought_hazard" in warnings[-1] and not warnings[-1].startswith("project risk (serious)")
+    assert not any("flood_hazard" in w for w in warnings)
