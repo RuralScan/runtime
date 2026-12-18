@@ -48,8 +48,9 @@ exposure = true             # true: hazard x exposure, the people exposed to haz
 
 [priority]                  # where to start inside the opportunity space
 weights = {}                # how much each opportunity variable counts, e.g. { flood_hazard = 2, rural_poverty = 1 }.
-                            # Empty: every variable assessed on most of the space counts the same. The method
-                            # gives no weights: they are the user's choice.
+                            # Empty: they start from `start`, for every variable assessed on most of the space.
+start = "evidence"          # with no weights: "evidence", T6's 0-3 weight for the practice (harms and ungraded
+                            # benefits get 0), or "equal"
 threshold = 0.66            # a cell is a hotspot when its priority reaches this. Priority runs from 0 (every
                             # weighted variable "none") to 1 (all "high"); 0.66 is "medium on average". A starting value.
 

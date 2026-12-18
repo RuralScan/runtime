@@ -165,7 +165,9 @@ classes on the map and how much of the space is in each.
 ### Where to start
 
 The priority of a cell is the weighted average of the class scores of its variables (none 0, low 0.33,
-medium 0.66, high 1), with the weights the user gives in `[priority] weights` of the run file; a hotspot is
+medium 0.66, high 1), with the weights the user gives in `[priority] weights` of the run file. Without any, they start from T6
+in the evidence (`start = "evidence"`: the practice's 0-3 weight, harms and ungraded benefits 0) or count the
+same (`start = "equal"`), for every variable assessed on most of the space; a hotspot is
 a cell of the space whose priority reaches `[priority] threshold` (`src/nbs_runtime/hotspots.py`). A cell
 where a weighted variable is not assessed has no priority: it is unknown, never 0. Nothing is rescaled.
 The sum is done by the method's evaluator (`priority.py`, below), which is handed the class numbers; a numpy

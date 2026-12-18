@@ -84,8 +84,9 @@ Four of the nine have data and are classified: flooding, heat, poverty and water
   approved rules need more (categories, lower-inclusive limits, no "none" class, the larger of two classes).
   So the runtime classifies, and hands the evaluator the class numbers 0 to 3 with a rule that leaves them as
   they are (`hotspots.evaluate`). Is that an accepted use of the evaluator?
-- [ ] **Weights.** The method gives none. Without any in the run file, every variable assessed on at least
-  half of the space counts the same, and the others start at 0 (`hotspots.default_weights`).
+- [x] **Weights.** Decided (evidence#199): without any in the run file, they start from T6's 0-3 weights for the
+  practice, with equal (`start = "equal"`) and user weights as options; a variable assessed on less than half
+  of the space starts at 0 (`hotspots.default_weights`).
 - [ ] **Flooding can hardly be weighted.** It is assessed only where the land floods (about 7 % of the space
   in Haiti), because dry land cannot be confirmed. A cell where a weighted variable is not assessed has no
   priority, so a weight on flooding leaves most of the space unknown. Should land inside the flood model's

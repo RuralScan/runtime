@@ -12,8 +12,9 @@ from pathlib import Path
 from typing import Any
 
 from . import eligibility, units
+from .hotspots import EFFECTS
 from .opportunity import read_rules
-from .project_risk import threats
+from .project_risk import practice_rows, threats
 from .recipes import RECIPES_ROOT, ROLES_PATH, Family, RecipeError, evidence_problems, load_family
 from .runconfig import RunConfig
 from .space import class_name
@@ -173,6 +174,21 @@ def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
     if no_data:
         p.holds.append(f"priority: {', '.join(no_data)} cannot take a weight, because it has no data in this run; "
                        "give it 0")
-    if not cfg.priority.weights:
-        p.warnings.append("priority: no weights given, so every variable assessed on most of the space counts the "
-                          f"same; a hotspot is a cell with a priority of {cfg.priority.threshold:g} or more")
+    try:
+        effects = practice_rows(EFFECTS, "priority", cfg.run.nbs, cfg.run.family)
+    except OSError as e:
+        p.holds.append(f"priority: no T6 effects to read ({e})")
+        return
+    for priority, row in effects.items():
+        if row["effect"].endswith("_negative"):
+            p.warnings.append(f"trade-off: {cfg.run.nbs} makes {priority} worse ({row['effect'].replace('_', ' ')}, "
+                              f"{row['confidence'].replace('_', ' ')} confidence; why: "
+                              "evidence/runtime_inputs/t6/weights.csv)")
+    hotspot = f"a hotspot is a cell with a priority of {cfg.priority.threshold:g} or more"
+    if not cfg.priority.weights and cfg.priority.start == "equal":
+        p.warnings.append(f"priority: no weights given, so every variable assessed on most of the space counts the "
+                          f"same; {hotspot}")
+    elif not cfg.priority.weights:
+        gaps = [v for v in variables if v not in effects or not float(effects[v]["weight"])]
+        p.warnings.append("priority: no weights given, so they start from the evidence (T6, 0 to 3)"
+                          + (f"; no graded benefit, so 0: {', '.join(gaps)}" if gaps else "") + f"; {hotspot}")
