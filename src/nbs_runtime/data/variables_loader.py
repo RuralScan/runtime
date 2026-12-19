@@ -196,6 +196,29 @@ def thermal_season(monthly, threshold: float) -> tuple[np.ndarray, np.ndarray]:
     return mean, np.where(known, days, np.nan)
 
 
+def extraterrestrial_radiation(latitude: np.ndarray, day: int) -> np.ndarray:
+    """Ra in MJ m-2 day-1 on one day of the year (FAO-56, equations 21 to 25)."""
+    phi = np.radians(latitude)
+    dr = 1 + 0.033 * np.cos(2 * np.pi * day / 365)
+    delta = 0.409 * np.sin(2 * np.pi * day / 365 - 1.39)
+    ws = np.arccos(np.clip(-np.tan(phi) * np.tan(delta), -1, 1))
+    return 24 * 60 / np.pi * 0.0820 * dr * (ws * np.sin(phi) * np.sin(delta) + np.cos(phi) * np.cos(delta) * np.sin(ws))
+
+
+def hargreaves(tasmax: np.ndarray, tasmin: np.ndarray, latitude: np.ndarray) -> np.ndarray:
+    """Annual reference evapotranspiration in mm from 12 monthly mean maximum and minimum temperatures (degC),
+    shaped (12, rows, cols), by Hargreaves (FAO-56 equation 52) on the middle day of each month. Hand-written:
+    no library the runtime uses has it. `latitude` is per row."""
+    total = np.zeros(tasmax.shape[1:])
+    first_day = 1
+    for m, length in enumerate(MONTH_LENGTHS):
+        ra = extraterrestrial_radiation(latitude, first_day + length // 2)[:, None]
+        tmean = (tasmax[m] + tasmin[m]) / 2
+        total += length * 0.0023 * (tmean + 17.8) * np.sqrt(np.clip(tasmax[m] - tasmin[m], 0, None)) * 0.408 * ra
+        first_day += length
+    return total
+
+
 def _thermal_season(spec: VarSpec, ctx: LoadContext) -> VariableData:
     """The warm season's mean temperature or length (`output`), from 12 monthly files ({month} is 01 to 12)."""
     threshold = spec.params["threshold"]
@@ -214,6 +237,24 @@ def _thermal_season(spec: VarSpec, ctx: LoadContext) -> VariableData:
     got = gee.cached_arrays(ctx.cache, name, fetch, ctx.verbose)
     return VariableData(spec, got[spec.params["output"]], "remote (cache/files)",
                         [f"from 12 monthly means: days at or above {threshold} degC"])
+
+
+def _aridity_change(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    """A future aridity index: today's (`source`) times the change of rainfall over Hargreaves evapotranspiration
+    from `past` to `future`, each [annual rainfall, monthly maximum, monthly minimum temperature] of CHELSA."""
+    def read(path: str, scale: float, offset: float = 0.0, nodata=()) -> np.ndarray:
+        src, _ = hf.raster_source(path, ctx.order, ctx.local_roots, ctx.hf_mode)
+        return hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=scale, nodata=nodata) + offset
+
+    def ratio(rain: str, tasmax: str, tasmin: str) -> np.ndarray:
+        months = lambda t: np.stack([read(t.replace("{month}", f"{m:02d}"), 0.1, -273.15) for m in range(1, 13)])
+        return read(rain, 0.1) / hargreaves(months(tasmax), months(tasmin), ctx.grid.cell_centres()[1])
+
+    fetch = lambda: {"v": read(spec.path, spec.scale, nodata=spec.params.get("nodata", ())) * ratio(*spec.params["future"]) / ratio(*spec.params["past"])}
+    name = "".join(c if c.isalnum() or c in ".-" else "_" for c in f"aridity_change_{spec.params['future'][0]}")[-120:]
+    got = gee.cached_arrays(ctx.cache, name, fetch, ctx.verbose)
+    return VariableData(spec, got["v"], "remote (cache/files)",
+                        ["today's aridity x the change of rainfall over Hargreaves evapotranspiration"])
 
 
 def _zarr(spec: VarSpec, ctx: LoadContext) -> VariableData:
@@ -235,7 +276,7 @@ _STEPS = {
     "hwsd_drainage": _hwsd_drainage, "distance_to_lines": _distance_to_lines,
     "line_density": _line_density,
     "events_within": _events_within, "points_within": _points_within, "area_values": _area_values,
-    "thermal_season": _thermal_season,
+    "thermal_season": _thermal_season, "aridity_change": _aridity_change,
     **dict.fromkeys(zarr_store.STEPS, _zarr),
 }
 _SOURCES = {FILE: _file, GEE: _gee}

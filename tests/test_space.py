@@ -323,3 +323,25 @@ def test_t3_reads_a_flag_for_the_practice_and_a_family_row_wins(tmp_path):
 def test_the_plan_says_how_much_each_flag_threatens_the_practice():
     warnings = " | ".join(plan(RunConfig.load(CFG)).warnings)
     assert "project risk: the threat of drought_hazard to agroforestry is moderate" in warnings
+
+
+def test_future_climate_sources_hargreaves_and_flag():
+    from nbs_runtime import future
+    from nbs_runtime.data.variables_loader import extraterrestrial_radiation, hargreaves
+
+    s = future.specs("MPI-ESM1-2-HR", "ssp370", "2041-2070")
+    assert s["annual_precipitation"].path.endswith(
+        "2041-2070/MPI-ESM1-2-HR/ssp370/bio/CHELSA_bio12_2041-2070_mpi-esm1-2-hr_ssp370_V.2.1.tif")
+    assert s["temperature_only_thermal_day_count"].path.endswith(
+        "ssp370/tas/CHELSA_mpi-esm1-2-hr_r1i1p1f1_w5e5_ssp370_tas_{month}_2041_2070_norm.tif")
+    assert s["aridity_index"].derive == "aridity_change" and s["aridity_index"].params["past"][1].endswith(
+        "1981-2010/tasmax/CHELSA_tasmax_{month}_1981-2010_V.2.1.tif")
+    # FAO-56 example 8: 20 degrees south on 3 September, Ra = 32.2 MJ m-2 day-1
+    assert float(extraterrestrial_radiation(np.array([-20.0]), 246)[0]) == pytest.approx(32.2, abs=0.1)
+    hot, mild = (np.full((12, 1, 1), t) for t in (32.0, 26.0))
+    pet = hargreaves(hot, mild, np.array([18.5]))
+    assert 1200 < float(pet[0, 0]) < 2000                    # mm a year, a tropical lowland
+    assert float(hargreaves(hot, hot - 12, np.array([18.5]))[0, 0]) > float(pet[0, 0])  # a wider range dries more
+    in_space = np.array([True, True, False])
+    flagged = future.flag(in_space, np.array([4, 2, 4]), (3, 4))
+    assert flagged[:2].tolist() == [0.0, 1.0] and np.isnan(flagged[2])

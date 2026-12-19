@@ -15,6 +15,7 @@ from typing import Any
 from . import eligibility
 from .aoi import AOI
 from .curves import OUTSIDE
+from .future import PERIODS, SCENARIOS
 from .project_risk import ACTIONS
 from .rasters import WORLDCOVER_CODES
 from .suitability import WEIGHT_MODES
@@ -58,6 +59,8 @@ class SpaceSpec:
 class ProjectRiskSpec:
     # variable -> "exclude" | "warn" | "ignore", in place of the action in config/project_risk.toml
     actions: dict[str, str] = field(default_factory=dict, hash=False)
+    future_scenario: str = ""            # a CMIP6 scenario of future.py (ssp126, ssp370, ssp585); "" = today only
+    future_period: str = "2041-2070"     # 2011-2040, 2041-2070 or 2071-2100
 
 
 @dataclass(frozen=True)
@@ -208,6 +211,10 @@ class RunConfig:
             problems.append(f"priority.threshold must be over 0 and at most 1; got {self.priority.threshold}")
         if any(not isinstance(w, (int, float)) or w < 0 for w in self.priority.weights.values()):
             problems.append(f"priority.weights must be numbers from 0 up; got {self.priority.weights}")
+        pr = self.project_risk
+        if pr.future_scenario and (pr.future_scenario not in SCENARIOS or pr.future_period not in PERIODS):
+            problems.append(f"project_risk.future_scenario is one of {SCENARIOS} and future_period one of {PERIODS}; "
+                            f"got {pr.future_scenario!r}, {pr.future_period!r}")
         bad = {v: a for v, a in self.project_risk.actions.items() if a not in ACTIONS}
         if bad:
             problems.append(f"project_risk.actions must be one of {ACTIONS}; got {bad}")
