@@ -51,8 +51,8 @@ def write(tmp_path, text):
 def test_the_nine_variables_of_the_method_are_there(rules):
     assert list(rules) == ["drought_hazard", "flood_hazard", "soil_erosion_risk", "heat_stress_hazard", "rural_poverty",
                            "food_insecurity", "biodiversity_priority", "carbon_sequestration_potential", "water_stress"]
-    assert {v for v, r in rules.items() if r.ready} == {"flood_hazard", "heat_stress_hazard", "rural_poverty",
-                                                       "water_stress"}
+    assert {v for v, r in rules.items() if r.ready} == {"drought_hazard", "flood_hazard", "heat_stress_hazard",
+                                                       "rural_poverty", "water_stress"}
     for r in rules.values():
         assert r.label and r.measure and r.status and r.decision          # each says where its rule stands
         assert r.ready or r.missing                                        # and, without data, why
@@ -182,7 +182,7 @@ def test_a_variable_without_data_or_whose_layer_fails_is_not_assessed_and_says_w
     monkeypatch.setattr(opp, "load_variable", broken)
     got = opp.classify(rules, LoadContext(GRID))
     assert all((c.classes == NOT_ASSESSED).all() and not c.assessed for c in got.values())
-    assert "not connected yet" in got["drought_hazard"].reason
+    assert "not connected yet" in got["soil_erosion_risk"].reason
     assert got["heat_stress_hazard"].reason == "its layer did not load: EEException: quota"
 
 
@@ -205,8 +205,8 @@ def test_areas_of_the_space_by_class_add_up(rules):
         assert r["space_km2"] == pytest.approx(total)
         assert sum(r["km2"].values()) + r["not_assessed_km2"] == pytest.approx(total)
         assert (r["assessed_share"] > 0.9) if r["variable"] in ("heat_stress_hazard", "water_stress") else True
-    drought = rows[0]
-    assert not drought["assessed"] and drought["assessed_share"] == 0 and "FAO" in drought["reason"]
+    erosion = rows[2]
+    assert not erosion["assessed"] and erosion["assessed_share"] == 0 and "GloSEM" in erosion["reason"]
 
 
 # ------------------------------------------------------------------ the layers, the run and the plan
@@ -284,7 +284,7 @@ def test_the_run_names_the_country_or_takes_it_from_an_official_boundary():
 
 def test_the_plan_says_which_variables_are_not_assessed():
     warnings = " | ".join(plan(RunConfig.load(CFG)).warnings)
-    assert "variables can be classified; not assessed in this run: Drought, Soil erosion" in warnings
+    assert "variables can be classified; not assessed in this run: Soil erosion" in warnings
 
 
 def test_the_figure_of_the_classes_is_written(rules, tmp_path):

@@ -338,6 +338,20 @@ derive = "mosaic"
 without = ["permanent_water_class", "spurious_depth_category"]
 blank = 0
 
+# FAO ASIS historic agricultural drought frequency, cropland, main season, 30 % of the cropland affected: the
+# share of the years from 1984 with severe drought, about 1 km. The World Bank's copy, a ZIP of 63 MB downloaded
+# once into cache/files/. CC BY 4.0: "(c) FAO - Agricultural Stress Index System (ASIS)". Cropland that never
+# had a severe drought is no data in the file, like land with no cropland, so both read 0.
+[agricultural_drought_frequency]
+label = "Share of years with severe agricultural drought"
+source = "https://datacatalogfiles.worldbank.org/ddh-published/0066907/DR0095589/ASI.zip"
+source_inside = "S1_30perc.tif"
+dataset = "FAO ASIS historic agricultural drought frequency (World Bank copy)"
+unit = "% of the years"
+stored_unit = "share of the years 0-1"
+scale = 100
+blank = 0
+
 # One value per survey area of the Global Subnational Poverty Atlas. The area outlines are a ZIP of
 # 109 MB, downloaded once into cache/files/. The values are the ones the method repository used to set
 # the classes (the atlas's "Data 2024" sheet, poor300_ln x 100): `uv run python scripts/pull_method.py`
