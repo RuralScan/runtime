@@ -98,8 +98,7 @@ is a hold.
   memory limit. Slope is derived from the 30 m SRTM elevation before averaging; elevation is the mean of the 30 m
   values; NDVI is the median of one year of MODIS 16-day composites; land cover is the share of each WorldCover
   class in every cell.
-- Files (`data/hf.py`): the Hugging Face dataset `dagudelo30/nbs-ruralscan-data` (WorldClim, aridity, HWSD, OSM
-  roads), a local copy first, reading only the window over the area.
+- Files (`data/hf.py`): the Hugging Face dataset `dagudelo30/nbs-ruralscan-data` (HWSD, OSM roads), a local copy first, reading only the window over the area.
 - Every Earth Engine layer is saved in a `LayerCache` (`cache/layers/<key>/`), keyed by the grid and the assets, so
   it is extracted once. Changing an asset or a parameter in the catalog gives a new key.
 
@@ -112,7 +111,7 @@ curve uses the default. The plan says which.
 
 ## Resolution
 
-The grid is set per run. A finer grid than the coarsest input adds no information for that input (WorldClim is
+The grid is set per run. A finer grid than the coarsest input adds no information for that input (CHELSA is
 1 km, MODIS NDVI 250 m). Earth Engine's cost is set by the fine pixels it reads (30 m slope, 10 m land cover), not by
 the output resolution.
 

@@ -59,7 +59,7 @@ def _file(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> V
     values = hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale,
                                     nodata=spec.params.get("nodata", ()), settings=settings,
                                     blank=spec.params.get("blank"))
-    return VariableData(spec, values, origin)
+    return VariableData(spec, values + spec.params.get("offset", 0.0), origin)
 
 
 def _gee(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> VariableData:
