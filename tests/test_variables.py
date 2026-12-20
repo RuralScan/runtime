@@ -11,7 +11,7 @@ HF = "hf://datasets/dagudelo30/nbs-ruralscan-data/"   # the dataset the default 
 
 def test_every_variable_has_one_id_one_group_and_one_subgroup():
     ids = [v.id for v in V.CATALOG]
-    assert len(ids) == len(set(ids)) == 34
+    assert len(ids) == len(set(ids)) == 35
     assert {v.group for v in V.CATALOG} == set(V.GROUPS)
     tree = V.by_group()
     assert list(tree) == list(V.GROUPS)
@@ -31,7 +31,7 @@ def test_the_groups_follow_the_ones_you_asked_for():
         "wind_cyclone_hazard", "heat_stress_hazard", "conflict_fragility_index",
         "volcano_hazard", "drought_hazard", "population", "built_up", "road_density"}
     assert {v.id for subs in tree["Opportunity space"].values() for v in subs} == {
-        "flood_hazard_land", "agricultural_drought_frequency", "rural_poverty", "water_stress"}
+        "flood_hazard_land", "agricultural_drought_frequency", "soil_loss", "rural_poverty", "water_stress"}
 
 
 def test_scale_factors_and_labels():

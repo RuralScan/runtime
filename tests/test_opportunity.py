@@ -51,8 +51,8 @@ def write(tmp_path, text):
 def test_the_nine_variables_of_the_method_are_there(rules):
     assert list(rules) == ["drought_hazard", "flood_hazard", "soil_erosion_risk", "heat_stress_hazard", "rural_poverty",
                            "food_insecurity", "biodiversity_priority", "carbon_sequestration_potential", "water_stress"]
-    assert {v for v, r in rules.items() if r.ready} == {"drought_hazard", "flood_hazard", "heat_stress_hazard",
-                                                       "rural_poverty", "water_stress"}
+    assert {v for v, r in rules.items() if r.ready} == {"drought_hazard", "flood_hazard", "soil_erosion_risk",
+                                                       "heat_stress_hazard", "rural_poverty", "water_stress"}
     for r in rules.values():
         assert r.label and r.measure and r.status and r.decision          # each says where its rule stands
         assert r.ready or r.missing                                        # and, without data, why
@@ -110,8 +110,8 @@ def test_the_classes_are_described_in_words(rules):
     # flood: from 0.09 and under 1 m / from 1 and under 3 / from 3; shallower is not confirmed dry
     ("flood_hazard", [0, 0.05, 0.09, 0.99, 1, 2.9, 3, NAN],
      [NOT_ASSESSED, NOT_ASSESSED, LOW, LOW, MEDIUM, MEDIUM, HIGH, NOT_ASSESSED]),
-    # erosion: 0-1 / over 1 to 3 / over 3 to 5 / over 5 t/ha a year
-    ("soil_erosion_risk", [0, 1, 1.01, 3, 3.01, 5, 5.01, NAN],
+    # erosion, set by the project for GloSEM on Haiti: 0-20 / over 20 to 50 / over 50 to 100 / over 100 t/ha a year
+    ("soil_erosion_risk", [0, 20, 20.1, 50, 50.1, 100, 100.1, NAN],
      [NONE, NONE, LOW, LOW, MEDIUM, MEDIUM, HIGH, NOT_ASSESSED]),
     # drought: 0 % / over 0 to 10 / over 10 to 20 / over 20 % of the years
     ("drought_hazard", [0, 2.4, 10, 10.1, 20, 20.1], [NONE, LOW, LOW, MEDIUM, MEDIUM, HIGH]),
@@ -182,7 +182,7 @@ def test_a_variable_without_data_or_whose_layer_fails_is_not_assessed_and_says_w
     monkeypatch.setattr(opp, "load_variable", broken)
     got = opp.classify(rules, LoadContext(GRID))
     assert all((c.classes == NOT_ASSESSED).all() and not c.assessed for c in got.values())
-    assert "not connected yet" in got["soil_erosion_risk"].reason
+    assert "No IPC layer is connected" in got["food_insecurity"].reason
     assert got["heat_stress_hazard"].reason == "its layer did not load: EEException: quota"
 
 
@@ -205,8 +205,8 @@ def test_areas_of_the_space_by_class_add_up(rules):
         assert r["space_km2"] == pytest.approx(total)
         assert sum(r["km2"].values()) + r["not_assessed_km2"] == pytest.approx(total)
         assert (r["assessed_share"] > 0.9) if r["variable"] in ("heat_stress_hazard", "water_stress") else True
-    erosion = rows[2]
-    assert not erosion["assessed"] and erosion["assessed_share"] == 0 and "GloSEM" in erosion["reason"]
+    food = rows[5]
+    assert not food["assessed"] and food["assessed_share"] == 0 and "IPC" in food["reason"]
 
 
 # ------------------------------------------------------------------ the layers, the run and the plan
@@ -284,7 +284,7 @@ def test_the_run_names_the_country_or_takes_it_from_an_official_boundary():
 
 def test_the_plan_says_which_variables_are_not_assessed():
     warnings = " | ".join(plan(RunConfig.load(CFG)).warnings)
-    assert "variables can be classified; not assessed in this run: Soil erosion" in warnings
+    assert "variables can be classified; not assessed in this run: Food insecurity" in warnings
 
 
 def test_the_figure_of_the_classes_is_written(rules, tmp_path):
@@ -311,8 +311,6 @@ def test_the_limits_written_here_are_those_of_the_method_files():
         ours = opp.read_rules(country)["rural_poverty"]
         assert [limit for _, limit in ours.limits[1:]] == by_id[rule_id]["cuts"]
         assert by_id[rule_id]["endpoint"] == "upper_inclusive" and {op for op, _ in ours.limits[1:]} == {">"}
-    erosion = opp.read_rules()["soil_erosion_risk"]
-    assert [limit for _, limit in erosion.limits] == by_id["soil_erosion_glosem"]["cuts"]
     water = opp.read_rules()["water_stress"]
     mapped = {float(code): cls for code, cls in by_id["water_stress_aqueduct_categories"]["category_map"].items()
               if code.lstrip("-").isdigit()}

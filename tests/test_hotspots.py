@@ -142,10 +142,10 @@ def test_hotspots_by_admin_unit(classified):
 def test_a_weight_on_a_variable_without_data_holds_the_run():
     from nbs_runtime.plan import plan
 
-    held = plan(RunConfig.load(CFG, {"priority": {"weights": {"soil_erosion_risk": 1, "floods": 2, "heat_stress_hazard": 1}}}))
+    held = plan(RunConfig.load(CFG, {"priority": {"weights": {"food_insecurity": 1, "floods": 2, "heat_stress_hazard": 1}}}))
     assert any("no opportunity variable called floods" in h for h in held.holds)
-    assert any("soil_erosion_risk cannot take a weight" in h for h in held.holds)
-    fine = plan(RunConfig.load(CFG, {"priority": {"weights": {"heat_stress_hazard": 1, "soil_erosion_risk": 0}}}))
+    assert any("food_insecurity cannot take a weight" in h for h in held.holds)
+    fine = plan(RunConfig.load(CFG, {"priority": {"weights": {"heat_stress_hazard": 1, "food_insecurity": 0}}}))
     assert not [h for h in fine.holds if h.startswith("priority")]
     assert any(w.startswith("priority: no weights given") for w in plan(RunConfig.load(CFG)).warnings)
 

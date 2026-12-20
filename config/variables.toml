@@ -352,6 +352,15 @@ stored_unit = "share of the years 0-1"
 scale = 100
 blank = 0
 
+# GloSEM 1.3, soil lost to water erosion in 2019, about 100 m, cropland only (other land is no data, so not
+# assessed), capped at 200 t/ha a year. Borrelli et al. 2022, figshare, CC0. Only a cut of Haiti is in the
+# data repository: the global file is 15 GB inside a RAR, which GDAL cannot read.
+[soil_loss]
+label = "Soil lost to water erosion"
+source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/glosem_v1_3/glosem_1.3_2019_haiti.tif"
+dataset = "GloSEM 1.3, 2019 (Haiti cut)"
+unit = "t/ha a year"
+
 # One value per survey area of the Global Subnational Poverty Atlas. The area outlines are a ZIP of
 # 109 MB, downloaded once into cache/files/. The values are the ones the method repository used to set
 # the classes (the atlas's "Data 2024" sheet, poor300_ln x 100): `uv run python scripts/pull_method.py`
