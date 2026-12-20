@@ -161,7 +161,6 @@ medium = "> 0.5"
 high = "> 1"
 below_low = "none"
 status = "set by the project 20 December 2026; medium starts at the project-risk flag; to revisit"
-decision = "added for the practices that protect people from it, with T6 weights (evidence runtime_inputs/t6/weights.csv)"
 
 [wind_cyclone_hazard]
 label = "Cyclones"
@@ -173,4 +172,3 @@ medium = ">= 29"
 high = ">= 44"
 below_low = "none"
 status = "set by the project 20 December 2026: tropical storm, category 1 and category 3 in 10-minute wind; to revisit"
-decision = "added for the practices that protect people from it, with T6 weights (evidence runtime_inputs/t6/weights.csv)"

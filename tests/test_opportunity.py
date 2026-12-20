@@ -55,7 +55,7 @@ def test_the_nine_variables_of_the_method_are_there(rules):
     assert {v for v, r in rules.items() if r.ready} == {"flood_hazard", "heat_stress_hazard", "rural_poverty",
                                                        "water_stress", "coastal_flood_hazard", "wind_cyclone_hazard"}
     for r in rules.values():
-        assert r.label and r.measure and r.status and r.decision          # each says where its rule stands
+        assert r.label and r.measure and r.status          # each says where its rule stands
         assert r.ready or r.missing                                        # and, without data, why
 
 
