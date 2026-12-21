@@ -14,7 +14,15 @@ from typing import Any
 from . import eligibility, units
 from .opportunity import read_rules
 from .project_risk import threats
-from .recipes import RECIPES_ROOT, ROLES_PATH, Family, RecipeError, evidence_problems, load_family
+from .recipes import (
+    RECIPES_ROOT,
+    ROLES_PATH,
+    Family,
+    RecipeError,
+    evidence_changes,
+    evidence_problems,
+    load_family,
+)
 from .runconfig import RunConfig
 from .space import class_name
 from .variables import BY_ID
@@ -55,6 +63,7 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
         p.holds += [f"evidence: {m}" for m in problems]
         if problems:
             return p
+        p.warnings += [f"evidence: {f} differs from the pinned commit (changed locally)" for f in evidence_changes()]
     try:
         fam = load_family(cfg.run.nbs, cfg.run.family, recipes_root, roles_path,
                           data_units={v.id: v.unit for v in BY_ID.values()})
