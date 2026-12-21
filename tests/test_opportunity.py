@@ -283,8 +283,9 @@ def test_the_run_names_the_country_or_takes_it_from_an_official_boundary():
 
 
 def test_the_plan_says_which_variables_are_not_assessed():
-    warnings = " | ".join(plan(RunConfig.load(CFG)).warnings)
-    assert "variables can be classified; not assessed in this run: Food insecurity" in warnings
+    # poverty is also listed where its method files are not pulled, so only check that food insecurity is named
+    waiting = next(w for w in plan(RunConfig.load(CFG)).warnings if "not assessed in this run" in w)
+    assert "Food insecurity" in waiting and "Soil erosion" not in waiting
 
 
 def test_the_figure_of_the_classes_is_written(rules, tmp_path):
