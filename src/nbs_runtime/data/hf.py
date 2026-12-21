@@ -182,7 +182,8 @@ def read_raster_to_grid(source: str, grid: Grid, resampling: str = "average", sc
     if token and source.startswith("/vsicurl/"):                       # a private dataset
         env["GDAL_HTTP_HEADERS"] = f"Authorization: Bearer {token}"
     try:
-        with rasterio.Env(**env), rioxarray.open_rasterio(source, masked=True) as opened:   # its no data -> NaN
+        # masked: the file's no data becomes NaN. No lock: each call opens its own file, so calls can run in parallel
+        with rasterio.Env(**env), rioxarray.open_rasterio(source, masked=True, lock=False) as opened:
             raster = opened.isel(band=0, drop=True)
             if raster.rio.crs is None:
                 raster = raster.rio.write_crs("EPSG:4326")

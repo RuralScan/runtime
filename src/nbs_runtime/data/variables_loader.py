@@ -6,6 +6,7 @@ read. Made-up arrays exist only for offline tests and are labelled as synthetic 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -199,12 +200,14 @@ def _thermal_season(spec: VarSpec, ctx: LoadContext) -> VariableData:
     """The warm season's mean temperature or length (`output`), from 12 monthly files ({month} is 01 to 12)."""
     threshold = spec.params["threshold"]
 
+    def read(month: int) -> np.ndarray:
+        src, _ = hf.raster_source(spec.path.replace("{month}", f"{month:02d}"), ctx.order, ctx.local_roots, ctx.hf_mode)
+        return hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale,
+                                      nodata=spec.params.get("nodata", ()))
+
     def fetch():
-        months = []
-        for m in range(1, 13):        # one after another: reading them at once was slower from the CHELSA server
-            src, _ = hf.raster_source(spec.path.replace("{month}", f"{m:02d}"), ctx.order, ctx.local_roots, ctx.hf_mode)
-            months.append(hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale,
-                                                 nodata=spec.params.get("nodata", ())))
+        with ThreadPoolExecutor(max_workers=12) as pool:        # the twelve files at once
+            months = list(pool.map(read, range(1, 13)))
         mean, days = thermal_season(np.stack(months) + spec.params.get("offset", 0.0), threshold)
         return {"mean": mean, "days": days}
 
