@@ -18,26 +18,32 @@
 #                as it is. Any other key is an input of that calculation.
 
 # ---- Climate ----
-# WorldClim 2.1, 1970-2000 average. CIAT's default binding for these two points to CHELSA.
+# CHELSA 2.1, 1981-2010 average, like the warm season below: one source and one baseline for every climate
+# input, which future.py replaces with the same layers of a CMIP6 scenario.
 [annual_precipitation]
 label = "Annual precipitation"
-source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/worldclim_v2_bioclim_precip/wc2.1_30s_bio_12.tif"
-dataset = "WorldClim 2.1, BIO12"
+source = "https://os.zhdk.cloud.switch.ch/chelsav2/GLOBAL/climatologies/1981-2010/bio/CHELSA_bio12_1981-2010_V.2.1.tif"
+dataset = "CHELSA 2.1, BIO12 1981-2010"
 unit = "mm/year"
+stored_unit = "kg m-2 year-1 x 10"
+scale = 0.1
 
 [mean_annual_temperature]
 label = "Mean annual temperature"
-source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/worldclim_v2_bioclim_temp/wc2.1_30s_bio_1.tif"
-dataset = "WorldClim 2.1, BIO1"
+source = "https://os.zhdk.cloud.switch.ch/chelsav2/GLOBAL/climatologies/1981-2010/bio/CHELSA_bio1_1981-2010_V.2.1.tif"
+dataset = "CHELSA 2.1, BIO1 1981-2010"
 unit = "degC"
+stored_unit = "K x 10"
+scale = 0.1
+offset = -273.15               # stored x scale + offset = degC
 
+# Annual rainfall over Penman-Monteith evapotranspiration, as the aridity rules use it.
 [aridity_index]
 label = "Aridity index"
-source = "hf://datasets/dagudelo30/nbs-ruralscan-data/raw/global_aridity_index_v3/ai_v31_yr.tif"
-dataset = "Global Aridity Index v3.1"
+source = "https://os.zhdk.cloud.switch.ch/chelsav2/GLOBAL/climatologies/1981-2010/bio/CHELSA_ai_1981-2010_V.2.1.tif"
+dataset = "CHELSA 2.1, aridity index 1981-2010"
 unit = "dimensionless"
-stored_unit = "index x 10000"
-scale = 0.0001
+nodata = [-99999]
 
 # The warm season, from CHELSA 2.1 monthly means 1981-2010 (one file per month, {month} is 01 to 12): the
 # months are interpolated to 365 days and the days at or above `threshold` degC counted and averaged. The

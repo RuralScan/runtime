@@ -31,6 +31,7 @@ cite the specific version you used; the default branch may contain changes made 
 | What | Where | Who writes it |
 |---|---|---|
 | Curves: function (`x`, `score`, linear), `valid_range` and `weight` per variable | `evidence/runtime_inputs/t4/curves/<nbs>/<family>/<variable>.json`, fetched from [RuralScan/evidence](https://github.com/RuralScan/evidence) at the commit in `config/evidence.toml` | the evidence repository (`runtime_inputs/t4/curves.py` and the skills) |
+| A family left unscored on purpose: no curves, and `unassessed.md` with the reason and the local guidance. The run stops with a hold that says so (no score, ranking or eligibility map). A family with no curves and no such file is a missing file, a different error | `evidence/runtime_inputs/t4/curves/<nbs>/<family>/unassessed.md` | the evidence repository (`runtime_inputs/t4/curves.py`) |
 | Role of each variable: `limiting` or `modulating` | `config/roles.toml` (default, with per-NbS overrides) | runtime |
 | Datasets: where each variable is read from, unit, scale | `config/variables.toml` | runtime |
 | Eligible land cover: a curve over the WorldCover classes, 1 where the family can go | `evidence/.../<nbs>/<family>/land_cover.json` (or `[eligibility] classes` in a run file) | evidence (or user) |
@@ -165,7 +166,9 @@ classes on the map and how much of the space is in each.
 ### Where to start
 
 The priority of a cell is the weighted average of the class scores of its variables (none 0, low 0.33,
-medium 0.66, high 1), with the weights the user gives in `[priority] weights` of the run file; a hotspot is
+medium 0.66, high 1), with the weights the user gives in `[priority] weights` of the run file. Without any, they start from T6
+in the evidence (the practice's 0-3 weight, harms and ungraded benefits 0), for every variable assessed on most
+of the space, and the plan prints them to copy into `weights` and edit; a hotspot is
 a cell of the space whose priority reaches `[priority] threshold` (`src/nbs_runtime/hotspots.py`). A cell
 where a weighted variable is not assessed has no priority: it is unknown, never 0. Nothing is rescaled.
 The sum is done by the method's evaluator (`priority.py`, below), which is handed the class numbers; a numpy

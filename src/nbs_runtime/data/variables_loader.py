@@ -5,7 +5,9 @@ read. Made-up arrays exist only for offline tests and are labelled as synthetic 
 """
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -63,7 +65,7 @@ def _file(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> V
     values = hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale,
                                     nodata=spec.params.get("nodata", ()), settings=settings,
                                     blank=spec.params.get("blank"))
-    return VariableData(spec, values, origin)
+    return VariableData(spec, values + spec.params.get("offset", 0.0), origin)
 
 
 def _gee(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> VariableData:
@@ -200,6 +202,20 @@ def thermal_season(monthly, threshold: float) -> tuple[np.ndarray, np.ndarray]:
     return mean, np.where(known, days, np.nan)
 
 
+def hargreaves(tasmax: np.ndarray, tasmin: np.ndarray, latitude: np.ndarray) -> np.ndarray:
+    """Annual reference evapotranspiration in mm from 12 monthly mean maximum and minimum temperatures (degC),
+    shaped (12, rows, cols), by Hargreaves (pyet) on the middle day of each month. `latitude` is per row."""
+    import pandas as pd
+    import pyet
+    import xarray as xr
+
+    lengths = xr.DataArray(list(MONTH_LENGTHS), dims="time")
+    time = pd.date_range("2001-01-01", periods=12, freq="MS") + pd.to_timedelta(lengths.values // 2, "D")
+    high, low = (xr.DataArray(t, dims=("time", "y", "x"), coords={"time": time}) for t in (tasmax, tasmin))
+    rows = xr.DataArray(np.radians(np.broadcast_to(latitude[:, None], tasmax.shape[1:])), dims=("y", "x"))
+    return (pyet.hargreaves((high + low) / 2, high, low, rows) * lengths.values[:, None, None]).sum("time").values
+
+
 def _thermal_season(spec: VarSpec, ctx: LoadContext) -> VariableData:
     """The warm season's mean temperature or length (`output`), from 12 monthly files ({month} is 01 to 12)."""
     threshold = spec.params["threshold"]
@@ -218,6 +234,27 @@ def _thermal_season(spec: VarSpec, ctx: LoadContext) -> VariableData:
     got = gee.cached_arrays(ctx.cache, name, fetch, ctx.verbose)
     return VariableData(spec, got[spec.params["output"]], "remote (cache/files)",
                         [f"from 12 monthly means: days at or above {threshold} degC"])
+
+
+def _aridity_change(spec: VarSpec, ctx: LoadContext) -> VariableData:
+    """A future aridity index: today's (`source`) times the change of rainfall over Hargreaves evapotranspiration
+    from `past` to `future`, each [annual rainfall, monthly maximum, monthly minimum temperature] of CHELSA."""
+    def read(path: str, scale: float, offset: float = 0.0, nodata=()) -> np.ndarray:
+        src, _ = hf.raster_source(path, ctx.order, ctx.local_roots, ctx.hf_mode)
+        return hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=scale, nodata=nodata) + offset
+
+    def ratio(rain: str, tasmax: str, tasmin: str) -> np.ndarray:
+        def months(path: str) -> np.ndarray:
+            with ThreadPoolExecutor(max_workers=12) as pool:        # the twelve files at once
+                return np.stack(list(pool.map(lambda m: read(path.replace("{month}", f"{m:02d}"), 0.1, -273.15),
+                                              range(1, 13))))
+        return read(rain, 0.1) / hargreaves(months(tasmax), months(tasmin), ctx.grid.cell_centres()[1])
+
+    fetch = lambda: {"v": read(spec.path, spec.scale, nodata=spec.params.get("nodata", ())) * ratio(*spec.params["future"]) / ratio(*spec.params["past"])}
+    name = f"aridity_change_{hashlib.sha256(spec.params['future'][0].encode()).hexdigest()[:16]}"
+    got = gee.cached_arrays(ctx.cache, name, fetch, ctx.verbose)
+    return VariableData(spec, got["v"], "remote (cache/files)",
+                        ["today's aridity x the change of rainfall over Hargreaves evapotranspiration"])
 
 
 def _zarr(spec: VarSpec, ctx: LoadContext) -> VariableData:
@@ -239,7 +276,7 @@ _STEPS = {
     "hwsd_drainage": _hwsd_drainage, "distance_to_lines": _distance_to_lines,
     "line_density": _line_density,
     "events_within": _events_within, "points_within": _points_within, "area_values": _area_values,
-    "thermal_season": _thermal_season,
+    "thermal_season": _thermal_season, "aridity_change": _aridity_change,
     **dict.fromkeys(zarr_store.STEPS, _zarr),
 }
 _SOURCES = {FILE: _file, GEE: _gee}

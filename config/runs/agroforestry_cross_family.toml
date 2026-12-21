@@ -39,6 +39,10 @@ edges = []                  # empty: the classes are quantiles of this area (the
 [project_risk]              # the limits are in config/project_risk.toml, shared by every run. Here a run
                             # can replace the action of a rule: exclude | warn | ignore
 actions = {}                # e.g. { protected_area_status = "exclude", volcano_hazard = "ignore" }
+future_scenario = ""        # future climate: "ssp126", "ssp370" or "ssp585" warns where a cell of the space falls
+                            # out of the kept classes with that scenario's climate (CHELSA, mean of five models).
+                            # "" = today only
+future_period = "2041-2070" # 2011-2040, 2041-2070 or 2071-2100
 
 [opportunity]               # the classes of the nine opportunity variables are in config/opportunity.toml
 country = "HTI"             # three-letter code: the poverty limits depend on the country's income group.
@@ -48,8 +52,8 @@ exposure = true             # true: hazard x exposure, the people exposed to haz
 
 [priority]                  # where to start inside the opportunity space
 weights = {}                # how much each opportunity variable counts, e.g. { flood_hazard = 2, rural_poverty = 1 }.
-                            # Empty: every variable assessed on most of the space counts the same. The method
-                            # gives no weights: they are the user's choice.
+                            # Empty: T6's 0-3 weight for the practice (harms and ungraded benefits get 0), for
+                            # every variable assessed on most of the space; the plan prints them to copy and edit.
 threshold = 0.66            # a cell is a hotspot when its priority reaches this. Priority runs from 0 (every
                             # weighted variable "none") to 1 (all "high"); 0.66 is "medium on average". A starting value.
 

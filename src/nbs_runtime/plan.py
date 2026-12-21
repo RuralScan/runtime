@@ -12,9 +12,18 @@ from pathlib import Path
 from typing import Any
 
 from . import eligibility, units
+from .hotspots import EFFECTS
 from .opportunity import read_rules
-from .project_risk import threats
-from .recipes import RECIPES_ROOT, ROLES_PATH, Family, RecipeError, evidence_problems, load_family
+from .project_risk import practice_rows, threats
+from .recipes import (
+    RECIPES_ROOT,
+    ROLES_PATH,
+    Family,
+    RecipeError,
+    evidence_changes,
+    evidence_problems,
+    load_family,
+)
 from .runconfig import RunConfig
 from .space import class_name
 from .variables import BY_ID
@@ -22,6 +31,8 @@ from .workflow import risk_rules
 
 # above this many cells at the chosen resolution, a laptop run or Earth Engine is likely to struggle
 CELL_WARNING = 20_000_000
+# T3 sensitivities that warn, most severe first
+SEVERITY = ["very_high", "high", "moderate", "low"]
 
 
 @dataclass
@@ -55,6 +66,7 @@ def plan(config: RunConfig | Path | str, recipes_root: Path | str = RECIPES_ROOT
         p.holds += [f"evidence: {m}" for m in problems]
         if problems:
             return p
+        p.warnings += [f"evidence: {f} differs from the pinned commit (changed locally)" for f in evidence_changes()]
     try:
         fam = load_family(cfg.run.nbs, cfg.run.family, recipes_root, roles_path,
                           data_units={v.id: v.unit for v in BY_ID.values()})
@@ -140,11 +152,16 @@ def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
     except OSError as e:
         p.warnings.append(f"project risk: no T3 threats to read the flags by ({e})")
         threat = {}
-    for hazard in rules:
-        if hazard in threat and rules[hazard]["action"] != "ignore":
-            t = threat[hazard]
-            p.warnings.append(f"project risk: the threat of {hazard} to {cfg.run.nbs} is {t['sensitivity']} "
-                              f"({t['confidence'].replace('_', ' ')} confidence; why: evidence/runtime_inputs/t3/threats.csv)")
+    # most severe damage first; "none" means the hazard does not harm the practice, so it gets no warning
+    flagged = [h for h in rules if h in threat and rules[h]["action"] != "ignore"
+               and threat[h]["sensitivity"] in SEVERITY]
+    for hazard in sorted(flagged, key=lambda h: SEVERITY.index(threat[h]["sensitivity"])):
+        t = threat[hazard]
+        serious = " (serious)" if t["sensitivity"] in ("very_high", "high") else ""
+        exposure = f" for {t['exposure']}" if t.get("exposure") else ""
+        p.warnings.append(f"project risk{serious}: the threat of {hazard} to {cfg.run.nbs} is {t['sensitivity']}"
+                          f"{exposure} ({t['confidence'].replace('_', ' ')} confidence; "
+                          "why: evidence/runtime_inputs/t3/threats.csv)")
     excluding = [v for v, r in rules.items() if r["action"] == "exclude"]
     if excluding:
         p.warnings.append(f"project risk: cells flagged for {', '.join(excluding)} leave the opportunity space, and "
@@ -173,6 +190,20 @@ def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
     if no_data:
         p.holds.append(f"priority: {', '.join(no_data)} cannot take a weight, because it has no data in this run; "
                        "give it 0")
+    try:
+        effects = practice_rows(EFFECTS, "priority", cfg.run.nbs, cfg.run.family)
+    except OSError as e:
+        p.holds.append(f"priority: no T6 effects to read ({e})")
+        return
+    for priority, row in effects.items():
+        if row["effect"].endswith("_negative"):
+            p.warnings.append(f"trade-off: {cfg.run.nbs} makes {priority} worse ({row['effect'].replace('_', ' ')}, "
+                              f"{row['confidence'].replace('_', ' ')} confidence; why: "
+                              "evidence/runtime_inputs/t6/weights.csv)")
+    hotspot = f"a hotspot is a cell with a priority of {cfg.priority.threshold:g} or more"
     if not cfg.priority.weights:
-        p.warnings.append("priority: no weights given, so every variable assessed on most of the space counts the "
-                          f"same; a hotspot is a cell with a priority of {cfg.priority.threshold:g} or more")
+        evidence = {v: float(effects[v]["weight"]) if v in effects else 0.0 for v in variables}
+        given = ", ".join(f"{v} = {w:g}" for v, w in evidence.items() if w)
+        gaps = ", ".join(v for v, w in evidence.items() if not w)
+        p.warnings.append(f"priority: no weights given, so they start from the evidence (T6, 0 to 3): {{ {given} }}"
+                          + (f"; no graded benefit, so 0: {gaps}" if gaps else "") + f"; {hotspot}")
