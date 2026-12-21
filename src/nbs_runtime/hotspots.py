@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -20,7 +21,11 @@ import numpy as np
 from . import priority
 from .grid import Grid
 from .opportunity import NOT_ASSESSED, Classified
+from .project_risk import practice_rows
+from .recipes import EVIDENCE_DIR
 from .space import IN, UNKNOWN_RISK, UNKNOWN_SUITABILITY, Space, cell_area
+
+EFFECTS = EVIDENCE_DIR / "runtime_inputs" / "t6" / "weights.csv"
 
 
 @dataclass
@@ -43,15 +48,25 @@ def coverage(classified: Mapping[str, Classified], space: Space) -> dict[str, fl
             for v, c in classified.items()}
 
 
-def default_weights(classified: Mapping[str, Classified], space: Space, min_coverage: float = 0.5) -> dict[str, float]:
-    """Where to start when the user gives no weights: 1 for every variable assessed on most of the space.
+def evidence_weights(nbs: str, family: str, path: Path | str = EFFECTS) -> dict[str, float]:
+    """T6: priority -> the practice's weight from the evidence, 0 to 3. Harms and ungraded benefits are 0."""
+    return {v: float(row["weight"]) for v, row in practice_rows(path, "priority", nbs, family).items()}
+
+
+def default_weights(classified: Mapping[str, Classified], space: Space, evidence: Mapping[str, float] | None = None,
+                    min_coverage: float = 0.5) -> dict[str, float]:
+    """Where to start when the user gives no weights: the `evidence` weights (T6), or without them 1, for every
+    variable assessed on most of the space.
 
     A variable assessed on a small part of the space (flooding: only where the land floods) would leave the
     rest without a priority, so it starts at 0 and the user adds it on purpose. If no variable covers most
-    of the space, every variable with data starts at 1.
+    of the space, every variable with data counts. If the evidence weights none of them, they count the same.
     """
     wide = {v: 1.0 for v, share in coverage(classified, space).items() if share >= min_coverage}
-    return wide or {v: 1.0 for v, c in classified.items() if c.assessed}
+    wide = wide or {v: 1.0 for v, c in classified.items() if c.assessed}
+    if evidence:
+        return {v: evidence[v] for v in wide if evidence.get(v, 0) > 0} or wide
+    return wide
 
 
 def weights_for(classified: Mapping[str, Classified], weights: Mapping[str, float] | None = None,
