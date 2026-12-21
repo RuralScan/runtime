@@ -17,3 +17,6 @@ mode = "skip"               # the index's own units say where mangroves were los
 
 [opportunity]
 country = "HTI"
+buffers = { coastal_flood_hazard = 1000, wind_cyclone_hazard = 1000 }   # metres: mangroves protect the land behind
+                            # them, so a cell is classed on the land around it (inside the study area: an admin
+                            # area leaves the sea out). No buffer when a cell is larger than it; the notes say so
