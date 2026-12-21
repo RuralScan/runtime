@@ -201,10 +201,9 @@ def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
                               f"{row['confidence'].replace('_', ' ')} confidence; why: "
                               "evidence/runtime_inputs/t6/weights.csv)")
     hotspot = f"a hotspot is a cell with a priority of {cfg.priority.threshold:g} or more"
-    if not cfg.priority.weights and cfg.priority.start == "equal":
-        p.warnings.append(f"priority: no weights given, so every variable assessed on most of the space counts the "
-                          f"same; {hotspot}")
-    elif not cfg.priority.weights:
-        gaps = [v for v in variables if v not in effects or not float(effects[v]["weight"])]
-        p.warnings.append("priority: no weights given, so they start from the evidence (T6, 0 to 3)"
-                          + (f"; no graded benefit, so 0: {', '.join(gaps)}" if gaps else "") + f"; {hotspot}")
+    if not cfg.priority.weights:
+        evidence = {v: float(effects[v]["weight"]) if v in effects else 0.0 for v in variables}
+        given = ", ".join(f"{v} = {w:g}" for v, w in evidence.items() if w)
+        gaps = ", ".join(v for v, w in evidence.items() if not w)
+        p.warnings.append(f"priority: no weights given, so they start from the evidence (T6, 0 to 3): {{ {given} }}"
+                          + (f"; no graded benefit, so 0: {gaps}" if gaps else "") + f"; {hotspot}")

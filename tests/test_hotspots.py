@@ -155,7 +155,7 @@ def test_the_run_file_holds_the_weights_and_the_threshold():
     assert cfg.priority.weights == {} and cfg.priority.threshold == 0.66 and not cfg.validate()
     over = RunConfig.load(CFG, {"priority": {"weights": {"flood_hazard": 2}, "threshold": 0.5}})
     assert over.priority.weights == {"flood_hazard": 2} and over.fingerprint() != cfg.fingerprint()
-    for bad in ({"threshold": 0}, {"threshold": 1.2}, {"weights": {"flood_hazard": -1}}, {"start": "rank"}):
+    for bad in ({"threshold": 0}, {"threshold": 1.2}, {"weights": {"flood_hazard": -1}}):
         assert len(RunConfig.load(CFG, {"priority": bad}).validate()) == 1
 
 
@@ -177,8 +177,6 @@ def test_the_plan_names_the_priorities_the_evidence_gives_no_weight():
 
     warning = next(w for w in plan(RunConfig.load(CFG)).warnings if w.startswith("priority: no weights given"))
     assert "start from the evidence (T6, 0 to 3)" in warning
-    equal = RunConfig.load(CFG, {"priority": {"start": "equal"}})
-    assert any("counts the same" in w for w in plan(equal).warnings)
 
 
 def test_the_plan_warns_of_each_harm_the_evidence_finds(monkeypatch):
