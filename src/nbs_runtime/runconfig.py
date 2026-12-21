@@ -72,7 +72,7 @@ class OpportunitySpec:
 
 @dataclass(frozen=True)
 class PrioritySpec:
-    # opportunity variable -> weight; empty = every variable assessed on most of the space counts the same
+    # opportunity variable -> weight; empty = T6's weights for the practice, for every variable assessed on most of the space
     weights: dict[str, float] = field(default_factory=dict, hash=False)
     threshold: float = 0.66              # a cell of the space is a hotspot when its priority (0 to 1) reaches this
 

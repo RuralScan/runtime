@@ -157,3 +157,35 @@ def test_the_run_file_holds_the_weights_and_the_threshold():
     assert over.priority.weights == {"flood_hazard": 2} and over.fingerprint() != cfg.fingerprint()
     for bad in ({"threshold": 0}, {"threshold": 1.2}, {"weights": {"flood_hazard": -1}}):
         assert len(RunConfig.load(CFG, {"priority": bad}).validate()) == 1
+
+
+def test_without_weights_the_evidence_gives_them(classified, tmp_path):
+    table = tmp_path / "weights.csv"
+    table.write_text("nbs_id,family,priority,effect,confidence,weight,evidence_ids,reason\n"
+                     "agroforestry,,flood_hazard,strong_positive,high,3,ev_1,a\n"
+                     "agroforestry,,heat_stress_hazard,slight_positive,low,0,ev_2,b\n", encoding="utf-8")
+    evidence = hotspots.evidence_weights("agroforestry", "cross_family", table)
+    assert evidence == {"flood_hazard": 3.0, "heat_stress_hazard": 0.0}
+    s = the_space()
+    assert hotspots.default_weights(classified, s, evidence) == {"flood_hazard": 3.0}     # ungraded: no weight
+    assert hotspots.default_weights(classified, s, {"heat_stress_hazard": 0.0}) == {    # nothing weighted: equal
+        "flood_hazard": 1.0, "heat_stress_hazard": 1.0}
+
+
+def test_the_plan_names_the_priorities_the_evidence_gives_no_weight():
+    from nbs_runtime.plan import plan
+
+    warning = next(w for w in plan(RunConfig.load(CFG)).warnings if w.startswith("priority: no weights given"))
+    assert "start from the evidence (T6, 0 to 3)" in warning
+
+
+def test_the_plan_warns_of_each_harm_the_evidence_finds(monkeypatch):
+    from nbs_runtime import plan as plan_module
+
+    rows = {"water_stress": {"effect": "slight_negative", "confidence": "medium", "weight": "0"},
+            "rural_poverty": {"effect": "moderate_positive", "confidence": "high", "weight": "2"}}
+    monkeypatch.setattr(plan_module, "practice_rows", lambda *args: rows)
+    warnings = plan_module.plan(RunConfig.load(CFG)).warnings
+    assert ("trade-off: agroforestry makes water_stress worse (slight negative, medium confidence; "
+            "why: evidence/runtime_inputs/t6/weights.csv)") in warnings
+    assert not any("makes rural_poverty worse" in w for w in warnings)
