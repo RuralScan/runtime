@@ -56,8 +56,12 @@ def _kw(ctx: LoadContext) -> dict:
 
 
 def _file(spec: VarSpec, ctx: LoadContext, settings: Mapping | None = None) -> VariableData:
-    """A raster file, read onto the grid and converted to its unit."""
-    src, origin = hf.raster_source(spec.path, ctx.order, ctx.local_roots, ctx.hf_mode)
+    """A raster file, read onto the grid and converted to its unit. With `source_inside`, the raster is that file
+    inside the ZIP `source`, downloaded once."""
+    if "source_inside" in spec.params:
+        src, origin = hf.inside_zip(spec.path, spec.params["source_inside"]), "remote (cache/files)"
+    else:
+        src, origin = hf.raster_source(spec.path, ctx.order, ctx.local_roots, ctx.hf_mode)
     values = hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale,
                                     nodata=spec.params.get("nodata", ()), settings=settings,
                                     blank=spec.params.get("blank"))

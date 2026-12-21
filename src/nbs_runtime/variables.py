@@ -259,6 +259,12 @@ DISPLAY: dict[str, dict[str, Any]] = {
         "cmap": "Blues",
         "plausible": (0.0, 50.0),
     },
+    "agricultural_drought_frequency": {
+        "group": "Opportunity space",
+        "subgroup": "Hazards",
+        "cmap": "OrRd",
+        "plausible": (0.0, 100.0),
+    },
     "rural_poverty": {
         "group": "Opportunity space",
         "subgroup": "People",
