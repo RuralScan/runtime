@@ -5,6 +5,7 @@ read. Made-up arrays exist only for offline tests and are labelled as synthetic 
 """
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -197,27 +198,18 @@ def thermal_season(monthly, threshold: float) -> tuple[np.ndarray, np.ndarray]:
     return mean, np.where(known, days, np.nan)
 
 
-def extraterrestrial_radiation(latitude: np.ndarray, day: int) -> np.ndarray:
-    """Ra in MJ m-2 day-1 on one day of the year (FAO-56, equations 21 to 25)."""
-    phi = np.radians(latitude)
-    dr = 1 + 0.033 * np.cos(2 * np.pi * day / 365)
-    delta = 0.409 * np.sin(2 * np.pi * day / 365 - 1.39)
-    ws = np.arccos(np.clip(-np.tan(phi) * np.tan(delta), -1, 1))
-    return 24 * 60 / np.pi * 0.0820 * dr * (ws * np.sin(phi) * np.sin(delta) + np.cos(phi) * np.cos(delta) * np.sin(ws))
-
-
 def hargreaves(tasmax: np.ndarray, tasmin: np.ndarray, latitude: np.ndarray) -> np.ndarray:
     """Annual reference evapotranspiration in mm from 12 monthly mean maximum and minimum temperatures (degC),
-    shaped (12, rows, cols), by Hargreaves (FAO-56 equation 52) on the middle day of each month. Hand-written:
-    no library the runtime uses has it. `latitude` is per row."""
-    total = np.zeros(tasmax.shape[1:])
-    first_day = 1
-    for m, length in enumerate(MONTH_LENGTHS):
-        ra = extraterrestrial_radiation(latitude, first_day + length // 2)[:, None]
-        tmean = (tasmax[m] + tasmin[m]) / 2
-        total += length * 0.0023 * (tmean + 17.8) * np.sqrt(np.clip(tasmax[m] - tasmin[m], 0, None)) * 0.408 * ra
-        first_day += length
-    return total
+    shaped (12, rows, cols), by Hargreaves (pyet) on the middle day of each month. `latitude` is per row."""
+    import pandas as pd
+    import pyet
+    import xarray as xr
+
+    lengths = xr.DataArray(list(MONTH_LENGTHS), dims="time")
+    time = pd.date_range("2001-01-01", periods=12, freq="MS") + pd.to_timedelta(lengths.values // 2, "D")
+    high, low = (xr.DataArray(t, dims=("time", "y", "x"), coords={"time": time}) for t in (tasmax, tasmin))
+    rows = xr.DataArray(np.radians(np.broadcast_to(latitude[:, None], tasmax.shape[1:])), dims=("y", "x"))
+    return (pyet.hargreaves((high + low) / 2, high, low, rows) * lengths.values[:, None, None]).sum("time").values
 
 
 def _thermal_season(spec: VarSpec, ctx: LoadContext) -> VariableData:
@@ -255,7 +247,7 @@ def _aridity_change(spec: VarSpec, ctx: LoadContext) -> VariableData:
         return read(rain, 0.1) / hargreaves(months(tasmax), months(tasmin), ctx.grid.cell_centres()[1])
 
     fetch = lambda: {"v": read(spec.path, spec.scale, nodata=spec.params.get("nodata", ())) * ratio(*spec.params["future"]) / ratio(*spec.params["past"])}
-    name = "".join(c if c.isalnum() or c in ".-" else "_" for c in f"aridity_change_{spec.params['future'][0]}")[-120:]
+    name = f"aridity_change_{hashlib.sha256(spec.params['future'][0].encode()).hexdigest()[:16]}"
     got = gee.cached_arrays(ctx.cache, name, fetch, ctx.verbose)
     return VariableData(spec, got["v"], "remote (cache/files)",
                         ["today's aridity x the change of rainfall over Hargreaves evapotranspiration"])
