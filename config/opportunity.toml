@@ -20,6 +20,9 @@
 #   min_share    the part of a cell that must be assessed for the cell to get a class (default 0.5). The
 #                class of a cell is the most common class in its assessed part.
 #   rule         for a variable built from two measures: the rule in words, until its data is connected.
+#   buffer_m     a cell is classed on the area within this distance, inside the study area (an admin area
+#                leaves the sea out), for a benefit felt nearby: mangroves protect the land behind them.
+#                Rounded to whole cells; a cell larger than it = no buffer, and the run notes say so.
 
 [drought_hazard]
 label = "Drought"
@@ -154,6 +157,7 @@ decision = "priority/research/2026-11-25-water-stress-four-classes.md"
 [coastal_flood_hazard]
 label = "Coastal flooding"
 measure = "Depth of a 1-in-25-year coastal flood in 2050"
+buffer_m = 1000
 unit = "m"
 layer = "coastal_flood_hazard"
 low = "> 0"
@@ -165,6 +169,7 @@ status = "set by the project 20 December 2026; medium starts at the project-risk
 [wind_cyclone_hazard]
 label = "Cyclones"
 measure = "Wind speed of a 1-in-50-year cyclone, 10-minute mean"
+buffer_m = 1000
 unit = "m/s"
 layer = "wind_cyclone_hazard"
 low = ">= 18"
