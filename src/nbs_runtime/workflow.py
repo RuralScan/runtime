@@ -70,8 +70,8 @@ def load_inputs(family: Family, ctx: LoadContext, eligibility_mode: str = "apply
         data["land_cover"] = lc
         if not lc.ok:
             errors["land_cover"] = lc.error
-            e = elig.everywhere(ctx.grid.shape)
-            e.notes.append(f"land cover could not be loaded ({lc.error}): eligibility NOT applied")
+            e = elig.from_classes(np.full(ctx.grid.shape, np.nan), classes, min_share)
+            e.notes.append(f"land cover could not be loaded ({lc.error}): eligibility is unknown everywhere")
         elif lc.shares is not None:
             e = elig.from_shares(lc.shares, classes, min_share)
         else:

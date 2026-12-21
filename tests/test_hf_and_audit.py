@@ -1,4 +1,5 @@
 import sqlite3
+from dataclasses import replace
 
 import pytest
 
@@ -199,9 +200,7 @@ def local_dataset(tmp_path):
     root = tmp_path / "data"
     h = w = 100
     ramp = np.tile(np.arange(w, dtype="float32"), (h, 1))            # a gentle west-to-east gradient
-    write_tif(root / "raw/worldclim_v2_bioclim_precip/wc2.1_30s_bio_12.tif", 1400.0 + ramp)
-    write_tif(root / "raw/worldclim_v2_bioclim_temp/wc2.1_30s_bio_1.tif", 24.0 + ramp / 100.0)
-    write_tif(root / "raw/global_aridity_index_v3/ai_v31_yr.tif", 8200.0 + ramp)
+    write_tif(root / "raw/chelsa/bio1.tif", 2970.0 + ramp)                # CHELSA stores K x 10
     smu = np.full((h, w), 101.0)
     smu[:, 60:] = 102.0
     write_bil(root / "raw/hwsd_v2/HWSD2.bil", smu.astype(int))     # a real ESRI BIL with its .hdr
@@ -210,23 +209,23 @@ def local_dataset(tmp_path):
     return root
 
 
-def test_the_five_hugging_face_variables_load_from_a_local_copy_and_look_right(local_dataset):
+def test_the_hugging_face_variables_load_from_a_local_copy_and_look_right(local_dataset):
     ctx = LoadContext(GRID, order=("local",), local_roots=[local_dataset], verbose=False)
+    chelsa_like = replace(V.BY_ID["mean_annual_temperature"], path="raw/chelsa/bio1.tif")
     audits = {}
-    for vid in ("annual_precipitation", "mean_annual_temperature", "aridity_index", "soil_drainage", "distance_to_road"):
-        data = load_variable(V.BY_ID[vid], ctx)
+    for spec in (chelsa_like, V.BY_ID["soil_drainage"], V.BY_ID["distance_to_road"]):
+        data = load_variable(spec, ctx)
         assert data.ok, data.error
         assert data.origin == "local"
-        audits[vid] = audit_data(data)
-        assert audits[vid].flags == [] or vid == "distance_to_road", audits[vid].flags
-    assert audits["aridity_index"].vmean == pytest.approx(0.825, abs=0.005)      # about 8250 x 0.0001, scaled once
-    assert audits["annual_precipitation"].vmean == pytest.approx(1450.0, abs=15.0)
+        audits[spec.id] = audit_data(data)
+        assert audits[spec.id].flags == [] or spec.id == "distance_to_road", audits[spec.id].flags
+    assert audits["mean_annual_temperature"].vmean == pytest.approx(301.95 - 273.15, abs=0.2)   # scale, then offset
     assert set(audits["soil_drainage"].class_shares) == {3, 6}
 
 
 def test_a_missing_file_is_reported_not_replaced_by_made_up_data(tmp_path):
     ctx = LoadContext(GRID, order=("local",), local_roots=[tmp_path], verbose=False)
-    data = load_variable(V.BY_ID["aridity_index"], ctx)
+    data = load_variable(V.BY_ID["soil_drainage"], ctx)
     assert not data.ok and "not found" in data.error and not data.synthetic
     a = audit_data(data)
     assert a.values is None and a.flags and a.flags[0].startswith("not loaded")

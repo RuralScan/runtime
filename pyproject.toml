@@ -11,14 +11,14 @@ requires-python = ">=3.11"
 dependencies = ["numpy", "scipy"]
 
 [project.optional-dependencies]
-geo = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "pandas", "xarray", "rioxarray"]
+geo = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "pandas", "xarray", "rioxarray", "pyet"]
 gee = ["earthengine-api", "xee", "xarray", "dask"]
 zarr = ["xarray", "zarr", "fsspec", "aiohttp", "rasterio"]
 hf  = ["huggingface_hub"]
 viz = ["matplotlib"]
 panel = ["matplotlib", "ipywidgets", "ipython"]   # the interactive panel of the guide notebook
 
-audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray", "zarr", "fsspec", "aiohttp", "ipywidgets", "ipython", "pandas", "rioxarray", "dask"]
+audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray", "zarr", "fsspec", "aiohttp", "ipywidgets", "ipython", "pandas", "rioxarray", "dask", "pyet"]
 
 [dependency-groups]
 dev = ["pytest", "ruff", "ty", "ipykernel"]

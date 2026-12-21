@@ -39,6 +39,10 @@ edges = []                  # empty: the classes are quantiles of this area (the
 [project_risk]              # the limits are in config/project_risk.toml, shared by every run. Here a run
                             # can replace the action of a rule: exclude | warn | ignore
 actions = {}                # e.g. { protected_area_status = "exclude", volcano_hazard = "ignore" }
+future_scenario = ""        # future climate: "ssp126", "ssp370" or "ssp585" warns where a cell of the space falls
+                            # out of the kept classes with that scenario's climate (CHELSA, mean of five models).
+                            # "" = today only
+future_period = "2041-2070" # 2011-2040, 2041-2070 or 2071-2100
 
 [opportunity]               # the classes of the nine opportunity variables are in config/opportunity.toml
 country = "HTI"             # three-letter code: the poverty limits depend on the country's income group.
