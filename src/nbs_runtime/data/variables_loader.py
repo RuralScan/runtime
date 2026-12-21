@@ -6,6 +6,7 @@ read. Made-up arrays exist only for offline tests and are labelled as synthetic 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -247,7 +248,10 @@ def _aridity_change(spec: VarSpec, ctx: LoadContext) -> VariableData:
         return hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=scale, nodata=nodata) + offset
 
     def ratio(rain: str, tasmax: str, tasmin: str) -> np.ndarray:
-        months = lambda t: np.stack([read(t.replace("{month}", f"{m:02d}"), 0.1, -273.15) for m in range(1, 13)])
+        def months(path: str) -> np.ndarray:
+            with ThreadPoolExecutor(max_workers=12) as pool:        # the twelve files at once
+                return np.stack(list(pool.map(lambda m: read(path.replace("{month}", f"{m:02d}"), 0.1, -273.15),
+                                              range(1, 13))))
         return read(rain, 0.1) / hargreaves(months(tasmax), months(tasmin), ctx.grid.cell_centres()[1])
 
     fetch = lambda: {"v": read(spec.path, spec.scale, nodata=spec.params.get("nodata", ())) * ratio(*spec.params["future"]) / ratio(*spec.params["past"])}
