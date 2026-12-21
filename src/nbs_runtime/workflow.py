@@ -219,20 +219,13 @@ def add_to_run(out_dir: Path | str, grid: Grid, name: str, record: Mapping[str, 
 
 
 def write_geotiffs(out: Path, grid: Grid, rasters: Mapping[str, list[np.ndarray]]) -> list[Path]:
-    import rasterio
-    from rasterio.transform import from_origin
+    import xarray as xr
 
-    minx, _, _, maxy = grid.bbox
-    transform = from_origin(minx, maxy, grid.resolution_deg, grid.resolution_deg)
     paths = []
     for name, bands in rasters.items():
-        p = out / f"{name}.tif"
-        with rasterio.open(p, "w", driver="GTiff", height=grid.height, width=grid.width, count=len(bands),
-                           dtype="float32", crs="EPSG:4326", transform=transform, nodata=np.nan,
-                           compress="deflate") as dst:
-            for i, b in enumerate(bands, 1):
-                dst.write(np.asarray(b, dtype=np.float32), i)
-        paths.append(p)
+        paths.append(out / f"{name}.tif")
+        stack = xr.concat([grid.template(np.asarray(b, dtype=np.float32)) for b in bands], "band")
+        stack.rio.write_nodata(np.nan).rio.to_raster(paths[-1], compress="deflate")
     return paths
 
 
