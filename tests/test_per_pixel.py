@@ -38,10 +38,10 @@ def test_a_narrow_flood_shows_when_the_test_comes_before_the_average(tmp_path):
 
     from nbs_runtime.data import hf
 
-    # 100 x 100 fine pixels over a grid of 2 x 2 cells: a strip a tenth of the width is under 2 m of water
+    # 100 x 100 fine pixels over a grid of 3 x 3 cells: a strip a twentieth of the width is under 2 m of water
     minx, miny, maxx, maxy = GRID.bbox
     depth = np.zeros((100, 100), dtype="float32")
-    depth[:, :10] = 2.0
+    depth[:, :5] = 2.0
     path = tmp_path / "depth.tif"
     with rasterio.open(path, "w", driver="GTiff", height=100, width=100, count=1, dtype="float32", crs="EPSG:4326",
                        transform=from_origin(minx, maxy, (maxx - minx) / 100, (maxy - miny) / 100)) as file:
@@ -49,7 +49,7 @@ def test_a_narrow_flood_shows_when_the_test_comes_before_the_average(tmp_path):
     mean_depth = hf.read_raster_to_grid(str(path), GRID)
     share = hf.read_raster_to_grid(str(path), GRID, settings={"above": 0.5})
     assert np.nanmax(mean_depth) < 0.5                    # averaged first, no cell reaches 0.5 m
-    assert np.nanmax(share) == pytest.approx(0.2, abs=0.03)        # tested first, a fifth of the west cells floods
+    assert np.nanmax(share) == pytest.approx(0.15, abs=0.01)       # tested first, 15 % of the west cells floods
 
 
 def test_blank_turns_a_files_no_data_into_none_of_the_hazard(tmp_path):
