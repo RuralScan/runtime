@@ -2418,6 +2418,7 @@ gee = [
     { name = "xee" },
 ]
 geo = [
+    { name = "dask" },
     { name = "geopandas" },
     { name = "pandas" },
     { name = "pyarrow" },
@@ -2467,6 +2468,7 @@ requires-dist = [
     { name = "aiohttp", marker = "extra == 'zarr'" },
     { name = "dask", marker = "extra == 'audit'" },
     { name = "dask", marker = "extra == 'gee'" },
+    { name = "dask", marker = "extra == 'geo'" },
     { name = "earthengine-api", marker = "extra == 'audit'" },
     { name = "earthengine-api", marker = "extra == 'gee'" },
     { name = "fsspec", marker = "extra == 'audit'" },
