@@ -146,17 +146,16 @@ def _area_values(spec: VarSpec, ctx: LoadContext) -> VariableData:
     The table is a file in this repository or, with `values_inside`, a file inside a ZIP to download. The
     outlines are `source`, or with `source_inside` a file or folder inside its ZIP.
     """
-    import geopandas as gpd
-    import pandas as pd
-
     p = spec.params
     area, value = p.get("values_columns", ("area_id", "value"))
     if "values_inside" in p:        # only GDAL reads a file inside a ZIP; it reads every column as text
+        import geopandas as gpd
         rows = gpd.read_file(hf.inside_zip(p["values"], p["values_inside"]), columns=[area, value])
     else:
         table = gee.REPO_ROOT / p["values"]
         if not table.exists():
             raise FileNotFoundError(f"{p['values']} is missing: run `uv run python scripts/pull_method.py`")
+        import pandas as pd
         rows = pd.read_csv(table, usecols=[area, value], dtype={area: str})
     values = {name: float(number) for name, number in zip(rows[area], rows[value], strict=True)}
     remote = spec.path.startswith(hf.REMOTE_PREFIXES)
