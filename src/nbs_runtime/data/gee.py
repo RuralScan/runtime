@@ -8,9 +8,10 @@ every cell, so a change in the eligible classes never needs a new extraction.
 
 Masked or missing values come back as NaN (unknown). Nothing is filled with a mean or a mode.
 
-Requests are split into small tiles of the output grid so that a tile reads at most MAX_TILE_INPUT_PIXELS
-fine pixels (one request for a whole country exceeds Earth Engine's per-user memory). Lower it if a tile
-still fails. Each layer can be saved in a LayerCache (cache.py) so it is extracted once.
+Requests are split into square blocks of the output grid so that a block reads at most MAX_TILE_INPUT_PIXELS
+fine pixels (one request for a whole country exceeds Earth Engine's per-user memory); xee and dask read the
+blocks in parallel. Lower it if a block still fails. Each layer can be saved in a LayerCache (cache.py) so it is
+extracted once.
 
 NOT TESTED OFFLINE: this module needs earthengine-api, xee and an authenticated session.
 """
@@ -18,9 +19,8 @@ from __future__ import annotations
 
 import math
 import os
-import time
 from collections.abc import Iterable, Mapping
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import nullcontext
 from functools import cache
 from pathlib import Path
 
@@ -97,16 +97,14 @@ def aggregation_stages(native_deg: float, target_deg: float, max_ratio: float = 
     return [target_deg / factor**k for k in range(n - 1, -1, -1)]
 
 
-def tile_plan(grid: Grid, native_deg: float, max_input_pixels: int = MAX_TILE_INPUT_PIXELS,
-              max_cells: int = MAX_TILE_CELLS) -> list[tuple[int, int, int, int]]:
-    """Split the output grid into square blocks (row0, row1, col0, col1) small enough for one request."""
+def block_side(grid: Grid, native_deg: float, max_input_pixels: int = MAX_TILE_INPUT_PIXELS) -> int:
+    """Cells on each side of a square block that reads at most `max_input_pixels` fine pixels: one request."""
     px_per_cell = max(1.0, (grid.resolution_deg / native_deg) ** 2)
-    side = int(max(1, min(max_cells, math.floor(math.sqrt(max_input_pixels / px_per_cell)))))
-    return [
-        (r0, min(r0 + side, grid.height), c0, min(c0 + side, grid.width))
-        for r0 in range(0, grid.height, side)
-        for c0 in range(0, grid.width, side)
-    ]
+    return int(max(1, min(MAX_TILE_CELLS, math.floor(math.sqrt(max_input_pixels / px_per_cell)))))
+
+
+def n_blocks(grid: Grid, side: int) -> int:
+    return math.ceil(grid.height / side) * math.ceil(grid.width / side)
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -172,68 +170,26 @@ def _aggregate(image, grid: Grid, native_deg: float):
     return out
 
 
-def _open(image, grid: Grid) -> dict[str, np.ndarray]:
-    """Open an image on a (sub-)grid with xee: one array per band, north up. shape_2d is (width, height)."""
+def _fetch(image, grid: Grid, native_deg: float, label: str, verbose: bool = True,
+           max_input_pixels: int = MAX_TILE_INPUT_PIXELS, workers: int = 1) -> dict[str, np.ndarray]:
+    """An image on the grid, one array per band, read with xee in blocks of one request each, `workers` at once.
+
+    Earth Engine limits how many requests one user can have open at once, so keep `workers` modest (4 is a
+    reasonable start).
+    """
     import ee
     import xarray as xr
     import xee  # noqa: F401  registers the "ee" backend
+    from dask.diagnostics import ProgressBar
 
-    ds = xr.open_dataset(
-        ee.ImageCollection([image]),
-        engine="ee",
-        crs="EPSG:4326",
-        crs_transform=tuple(grid.crs_transform),
-        shape_2d=(grid.width, grid.height),
-    )
-    out = {}
-    for name in ds.data_vars:
-        da = ds[name]
-        if "time" in da.dims:
-            da = da.isel(time=0, drop=True)
-        da = da.rename({k: v for k, v in (("lon", "x"), ("lat", "y")) if k in da.dims})
-        da = da.transpose("y", "x").sortby("y", ascending=False)          # north up
-        arr = np.asarray(da.values, dtype=float)
-        if arr.shape != grid.shape:
-            raise ValueError(f"Earth Engine returned {arr.shape}, expected {grid.shape} (rows, columns)")
-        out[str(name)] = arr
-    return out
-
-
-def _fetch(image, grid: Grid, native_deg: float, label: str, verbose: bool = True,
-           max_input_pixels: int = MAX_TILE_INPUT_PIXELS, workers: int = 1) -> dict[str, np.ndarray]:
-    """Fetch an image on the whole grid, one small tile at a time (several at once), and stitch the tiles.
-
-    Progress shows the tiles done, the time spent and a rough time left. Earth Engine limits how many
-    requests one user can have open at once, so keep `workers` modest (4 is a reasonable start).
-    """
-    tiles = tile_plan(grid, native_deg, max_input_pixels)
-    out: dict[str, np.ndarray] = {}
-    start = time.time()
-
-    def stitch(tile, arrays):
-        r0, r1, c0, c1 = tile
-        for name, arr in arrays.items():
-            out.setdefault(name, np.full(grid.shape, np.nan))[r0:r1, c0:c1] = arr
-
-    def report(done):
-        if verbose:
-            spent = time.time() - start
-            left = spent / done * (len(tiles) - done)
-            print(f"  {label}: {done}/{len(tiles)} tiles | {spent:,.0f} s spent, about {left:,.0f} s left   ", end="\r")
-
-    if workers <= 1 or len(tiles) == 1:
-        for k, tile in enumerate(tiles, 1):
-            stitch(tile, _open(image, grid.window(*tile)))
-            report(k)
-    else:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {pool.submit(_open, image, grid.window(*t)): t for t in tiles}
-            for k, fut in enumerate(as_completed(futures), 1):
-                stitch(futures[fut], fut.result())          # the first failure is raised here
-                report(k)
+    side = block_side(grid, native_deg, max_input_pixels)
+    ds = xr.open_dataset(ee.ImageCollection([image]), engine="ee", crs="EPSG:4326", crs_transform=grid.crs_transform,
+                         shape_2d=(grid.width, grid.height), chunks={"time": 1, "y": side, "x": side})
     if verbose:
-        print(f"  {label}: {len(tiles)} tile(s) done in {time.time() - start:,.0f} s" + " " * 30)
-    return out
+        print(f"  {label}: {n_blocks(grid, side)} block(s)")
+    with ProgressBar() if verbose else nullcontext():
+        ds = ds.isel(time=0, drop=True).compute(num_workers=workers)     # rows north first, as the grid
+    return {str(name): ds[name].values.astype(float) for name in ds.data_vars}
 
 
 def request_plan(specs: Iterable[VarSpec], grid: Grid,
@@ -246,7 +202,7 @@ def request_plan(specs: Iterable[VarSpec], grid: Grid,
     for v in specs:
         if v.source != GEE:
             continue
-        n = len(tile_plan(grid, native_deg(v), max_input_pixels))
+        n = n_blocks(grid, block_side(grid, native_deg(v), max_input_pixels))
         plan[v.id] = n * (len(TOPSOIL_LAYERS) if v.derive == "soilgrids_0_30" else 1)
     plan["total"] = sum(plan.values())
     return plan

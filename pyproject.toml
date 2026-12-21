@@ -12,13 +12,13 @@ dependencies = ["numpy", "scipy"]
 
 [project.optional-dependencies]
 geo = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "pandas", "xarray", "rioxarray"]
-gee = ["earthengine-api", "xee", "xarray"]
+gee = ["earthengine-api", "xee", "xarray", "dask"]
 zarr = ["xarray", "zarr", "fsspec", "aiohttp", "rasterio"]
 hf  = ["huggingface_hub"]
 viz = ["matplotlib"]
 panel = ["matplotlib", "ipywidgets", "ipython"]   # the interactive panel of the guide notebook
 
-audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray", "zarr", "fsspec", "aiohttp", "ipywidgets", "ipython", "pandas", "rioxarray"]
+audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray", "zarr", "fsspec", "aiohttp", "ipywidgets", "ipython", "pandas", "rioxarray", "dask"]
 
 [dependency-groups]
 dev = ["pytest", "ruff", "ty", "ipykernel"]
