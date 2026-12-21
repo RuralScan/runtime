@@ -144,19 +144,19 @@ def _area_values(spec: VarSpec, ctx: LoadContext) -> VariableData:
     """Areas that each have one value in a table: every cell gets the value of the area at its centre.
 
     The table is a file in this repository or, with `values_inside`, a file inside a ZIP to download. The
-    outlines are `source`, or with `source_inside` a file or folder inside its ZIP. GDAL reads both.
+    outlines are `source`, or with `source_inside` a file or folder inside its ZIP.
     """
     p = spec.params
-    if "values_inside" in p:
-        table = hf.inside_zip(p["values"], p["values_inside"])
+    area, value = p.get("values_columns", ("area_id", "value"))
+    if "values_inside" in p:        # only GDAL reads a file inside a ZIP; it reads every column as text
+        import geopandas as gpd
+        rows = gpd.read_file(hf.inside_zip(p["values"], p["values_inside"]), columns=[area, value])
     else:
         table = gee.REPO_ROOT / p["values"]
         if not table.exists():
             raise FileNotFoundError(f"{p['values']} is missing: run `uv run python scripts/pull_method.py`")
-    import geopandas as gpd  # after the check: its message says what to run
-
-    area, value = p.get("values_columns", ("area_id", "value"))
-    rows = gpd.read_file(table, columns=[area, value])              # GDAL reads every CSV column as text
+        import pandas as pd
+        rows = pd.read_csv(table, usecols=[area, value], dtype={area: str})
     values = {name: float(number) for name, number in zip(rows[area], rows[value], strict=True)}
     remote = spec.path.startswith(hf.REMOTE_PREFIXES)
     if "source_inside" in p:
@@ -181,10 +181,8 @@ def thermal_season(monthly, threshold: float) -> tuple[np.ndarray, np.ndarray]:
     monthly = np.asarray(monthly, dtype=float)
     lengths = np.array(MONTH_LENGTHS)
     centres = np.cumsum([0, *lengths[:-1]]) + (lengths + 1) / 2
-    xp = np.concatenate([[centres[-1] - 365], centres, [centres[0] + 365]])
     # Interpolation is linear in the monthly values, so a month's weight on each day is its unit vector interpolated.
-    wrapped = np.eye(12)[[11, *range(12), 0]]      # December before January, January after December
-    weights = np.stack([np.interp(np.arange(1, 366), xp, wrapped[:, m]) for m in range(12)], axis=1)
+    weights = np.stack([np.interp(np.arange(1, 366), centres, np.eye(12)[m], period=365) for m in range(12)], axis=1)
     days = np.zeros(monthly.shape[1:])
     total = np.zeros(monthly.shape[1:])
     for w in weights:                              # one day at a time keeps memory to a few grids

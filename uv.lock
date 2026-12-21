@@ -2368,6 +2368,12 @@ wheels = [
 name = "nbs-ruralscan-runtime"
 version = "0.0.1"
 source = { editable = "." }
+dependencies = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
 
 [package.optional-dependencies]
 audit = [
@@ -2376,15 +2382,16 @@ audit = [
     { name = "fsspec" },
     { name = "geopandas" },
     { name = "huggingface-hub" },
+    { name = "ipython" },
     { name = "ipywidgets" },
     { name = "matplotlib" },
+    { name = "pandas" },
     { name = "pyarrow" },
+    { name = "pyet" },
     { name = "pyproj", version = "3.7.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "pyproj", version = "3.8.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "rasterio", version = "1.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "rasterio", version = "1.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "shapely" },
     { name = "xarray" },
     { name = "xee" },
@@ -2398,8 +2405,6 @@ gee = [
 ]
 geo = [
     { name = "geopandas" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pandas" },
     { name = "pyarrow" },
     { name = "pyet" },
@@ -2407,8 +2412,6 @@ geo = [
     { name = "pyproj", version = "3.8.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "rasterio", version = "1.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "rasterio", version = "1.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "shapely" },
     { name = "xarray" },
 ]
@@ -2416,6 +2419,7 @@ hf = [
     { name = "huggingface-hub" },
 ]
 panel = [
+    { name = "ipython" },
     { name = "ipywidgets" },
     { name = "matplotlib" },
 ]
@@ -2435,12 +2439,8 @@ zarr = [
 [package.dev-dependencies]
 dev = [
     { name = "ipykernel" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "ty" },
 ]
 
@@ -2456,23 +2456,26 @@ requires-dist = [
     { name = "geopandas", marker = "extra == 'geo'" },
     { name = "huggingface-hub", marker = "extra == 'audit'" },
     { name = "huggingface-hub", marker = "extra == 'hf'" },
+    { name = "ipython", marker = "extra == 'audit'" },
+    { name = "ipython", marker = "extra == 'panel'" },
     { name = "ipywidgets", marker = "extra == 'audit'" },
     { name = "ipywidgets", marker = "extra == 'panel'" },
     { name = "matplotlib", marker = "extra == 'audit'" },
     { name = "matplotlib", marker = "extra == 'panel'" },
     { name = "matplotlib", marker = "extra == 'viz'" },
-    { name = "numpy", marker = "extra == 'geo'" },
+    { name = "numpy" },
+    { name = "pandas", marker = "extra == 'audit'" },
     { name = "pandas", marker = "extra == 'geo'" },
     { name = "pyarrow", marker = "extra == 'audit'" },
     { name = "pyarrow", marker = "extra == 'geo'" },
+    { name = "pyet", marker = "extra == 'audit'" },
     { name = "pyet", marker = "extra == 'geo'" },
     { name = "pyproj", marker = "extra == 'audit'" },
     { name = "pyproj", marker = "extra == 'geo'" },
     { name = "rasterio", marker = "extra == 'audit'" },
     { name = "rasterio", marker = "extra == 'geo'" },
     { name = "rasterio", marker = "extra == 'zarr'" },
-    { name = "scipy", marker = "extra == 'audit'" },
-    { name = "scipy", marker = "extra == 'geo'" },
+    { name = "scipy" },
     { name = "shapely", marker = "extra == 'audit'" },
     { name = "shapely", marker = "extra == 'geo'" },
     { name = "xarray", marker = "extra == 'audit'" },
@@ -2489,10 +2492,8 @@ provides-extras = ["geo", "gee", "zarr", "hf", "viz", "panel", "audit"]
 [package.metadata.requires-dev]
 dev = [
     { name = "ipykernel" },
-    { name = "numpy" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "scipy" },
     { name = "ty" },
 ]
 

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+from scipy.stats import spearmanr
 
 from .recipes import Family
 from .suitability import Result, compute
@@ -26,26 +27,14 @@ from .suitability import Result, compute
 TOP_Q = 0.8      # top quintile
 
 
-def rankdata(a: np.ndarray) -> np.ndarray:
-    """Ranks with ties averaged (pure numpy)."""
-    a = np.asarray(a, dtype=float)
-    order = np.argsort(a, kind="mergesort")
-    ranks = np.empty(a.size, dtype=float)
-    ranks[order] = np.arange(1, a.size + 1)
-    _, inv, counts = np.unique(a, return_inverse=True, return_counts=True)
-    sums = np.bincount(inv, weights=ranks)
-    return sums[inv] / counts[inv]
-
-
 def spearman(a: np.ndarray, b: np.ndarray) -> float:
     a, b = np.asarray(a, float).ravel(), np.asarray(b, float).ravel()
     ok = ~np.isnan(a) & ~np.isnan(b)
     if ok.sum() < 3:
         return float("nan")
-    ra, rb = rankdata(a[ok]), rankdata(b[ok])
-    if ra.std() == 0 or rb.std() == 0:
+    if np.ptp(a[ok]) == 0 or np.ptp(b[ok]) == 0:       # a constant map has no ranking
         return float("nan")
-    return float(np.corrcoef(ra, rb)[0, 1])
+    return float(spearmanr(a[ok], b[ok]).statistic)
 
 
 def top_mask(S: np.ndarray, q: float = TOP_Q) -> np.ndarray:
