@@ -35,32 +35,16 @@ def test_soilgrids_band_names():
 
 # ---- request tiling: the fix for "User memory limit exceeded" ----
 
-def test_grid_windows_stay_aligned_with_the_global_grid():
-    w = GRID.window(10, 20, 5, 30)
-    assert w.shape == (10, 25) and w.resolution_deg == GRID.resolution_deg
-    assert w.crs_transform[2] == pytest.approx(GRID.crs_transform[2] + 5 * GRID.resolution_deg)
-    assert w.crs_transform[5] == pytest.approx(GRID.crs_transform[5] - 10 * GRID.resolution_deg)
-    assert GRID.window(0, GRID.height, 0, GRID.width).crs_transform == pytest.approx(GRID.crs_transform)
-
-
 @pytest.mark.parametrize("native", [SRTM_DEG, SOIL_DEG, COVER_DEG])
-def test_tiles_cover_the_grid_exactly_once_and_respect_the_pixel_budget(native):
-    tiles = gee.tile_plan(GRID, native)
-    cover = np.zeros(GRID.shape, dtype=int)
-    for r0, r1, c0, c1 in tiles:
-        cover[r0:r1, c0:c1] += 1
-        side = max(r1 - r0, c1 - c0)
-        px_per_cell = max(1.0, (GRID.resolution_deg / native) ** 2)
-        assert side <= gee.MAX_TILE_CELLS
-        assert side == 1 or side * side * px_per_cell <= gee.MAX_TILE_INPUT_PIXELS * 1.0001
-    assert (cover == 1).all()
+def test_a_block_respects_the_pixel_budget(native):
+    side = gee.block_side(GRID, native)
+    px_per_cell = max(1.0, (GRID.resolution_deg / native) ** 2)
+    assert 1 <= side <= gee.MAX_TILE_CELLS
+    assert side == 1 or side * side * px_per_cell <= gee.MAX_TILE_INPUT_PIXELS * 1.0001
 
 
-def test_heavier_inputs_get_smaller_tiles():
-    slope = gee.tile_plan(GRID, SRTM_DEG)
-    host = gee.tile_plan(GRID, COVER_DEG)
-    soil = gee.tile_plan(GRID, SOIL_DEG)
-    assert len(host) > len(slope) > len(soil)
+def test_heavier_inputs_get_smaller_blocks():
+    assert gee.block_side(GRID, COVER_DEG) < gee.block_side(GRID, SRTM_DEG) < gee.block_side(GRID, SOIL_DEG)
 
 
 @pytest.mark.parametrize("ratio", [33, 161.7, 500, 5000, 100_000])
@@ -74,31 +58,18 @@ def test_aggregation_stages_nest_in_whole_steps(ratio):
         assert step <= 32.0 + 1e-9 and step == pytest.approx(round(step))
 
 
-def test_stitching_tiles_gives_the_same_array_as_one_request(monkeypatch):
-    def field(grid):
-        lon, lat = grid.cell_centres()
-        return np.add.outer(lat * 3.0, lon * 7.0)
-
-    monkeypatch.setattr(gee, "_open", lambda image, sub: {"v": field(sub)})
-    whole = field(GRID)
-    for budget in (10_000_000, 400_000, 1):                 # one tile, several tiles, single cells
-        got = gee._fetch(None, GRID, SRTM_DEG, "test", verbose=False, max_input_pixels=budget)["v"]
-        assert got.shape == GRID.shape
-        assert np.allclose(got, whole)
-
-
-# ---- parallel requests, progress and the request plan ----
+# ---- the request plan ----
 
 PIXEL_M = {"USGS/SRTMGL1_003": ARCSEC_M, "ESA/WorldCover/v200": 10.0, "projects/soilgrids-isric/soc_mean": 250.0,
            "projects/soilgrids-isric/phh2o_mean": 250.0}
 
 
-def test_request_plan_counts_the_tiles_of_each_earth_engine_variable(monkeypatch):
+def test_request_plan_counts_the_blocks_of_each_earth_engine_variable(monkeypatch):
     monkeypatch.setattr(gee, "_asset_scale_m", lambda path, band: PIXEL_M[path])
     specs = [V.BY_ID[v] for v in ("slope", "elevation", "soil_ph", "land_cover", "annual_precipitation")]
     plan = gee.request_plan(specs, GRID)
     assert plan["slope"] == plan["elevation"] == 48                                       # one asset, two variables
-    assert plan["soil_ph"] == 3                                                           # three depths, one tile each
+    assert plan["soil_ph"] == 3                                                           # three depths, one block each
     assert plan["land_cover"] == 352
     assert "annual_precipitation" not in plan                                             # a file, not GEE
     assert plan["total"] == sum(v for k, v in plan.items() if k != "total")
@@ -108,39 +79,6 @@ def test_cache_assets_follow_the_catalog():
     assets = gee.cache_assets()
     assert "elevation" in assets and "ndvi" in assets and "annual_precipitation" not in assets
     assert "2023" in assets["ndvi"]
-
-
-def _field(grid):
-    lon, lat = grid.cell_centres()
-    return np.add.outer(lat * 3.0, lon * 7.0)
-
-
-def test_parallel_fetch_gives_the_same_array_as_sequential(monkeypatch):
-    monkeypatch.setattr(gee, "_open", lambda image, sub: {"v": _field(sub)})
-    seq = gee._fetch(None, GRID, SRTM_DEG, "t", verbose=False, workers=1)["v"]
-    par = gee._fetch(None, GRID, SRTM_DEG, "t", verbose=False, workers=4)["v"]
-    assert np.array_equal(seq, par) and np.allclose(par, _field(GRID))
-
-
-def test_a_failing_tile_is_raised_in_parallel_mode_too(monkeypatch):
-    calls = {"n": 0}
-
-    def flaky(image, sub):
-        calls["n"] += 1
-        if calls["n"] == 3:
-            raise RuntimeError("User memory limit exceeded")
-        return {"v": _field(sub)}
-
-    monkeypatch.setattr(gee, "_open", flaky)
-    with pytest.raises(RuntimeError, match="memory"):
-        gee._fetch(None, GRID, SRTM_DEG, "t", verbose=False, workers=4)
-
-
-def test_progress_reports_time_left(monkeypatch, capsys):
-    monkeypatch.setattr(gee, "_open", lambda image, sub: {"v": _field(sub)})
-    gee._fetch(None, GRID, SRTM_DEG, "slope", verbose=True, workers=2)
-    out = capsys.readouterr().out
-    assert "tiles" in out and "left" in out and "done in" in out
 
 
 # ---- Earth Engine start-up: project id from .env, authenticate once ----

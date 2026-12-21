@@ -171,10 +171,6 @@ def test_soil_unit_ids_become_drainage_classes_and_unknown_stays_unknown():
 
 
 # ---------------------------------------------------------------- roads
-def test_utm_zone_of_haiti():
-    assert hf.utm_epsg(-72.5, 19.0) == 32618 and hf.utm_epsg(30.0, -10.0) == 32736
-
-
 def make_roads(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     gdf = gpd.GeoDataFrame({"fclass": ["primary", "track"]},

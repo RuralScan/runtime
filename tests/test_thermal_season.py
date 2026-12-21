@@ -1,4 +1,5 @@
 """The agroforestry climate rules, written as curves by the evidence repository, give its reference numbers."""
+import importlib.util
 import json
 
 import numpy as np
@@ -17,6 +18,7 @@ MEAN, DAYS = "temperature_only_thermal_season_mean", "temperature_only_thermal_d
 pytestmark = requires_evidence
 
 
+@pytest.mark.skipif(importlib.util.find_spec("xarray") is None, reason="the light install has no xarray")
 @pytest.mark.parametrize("ref", REFERENCES, ids=[r["id"] for r in REFERENCES])
 def test_the_reference_sites_give_the_reference_numbers(ref):
     mean, days = thermal_season(np.array(ref["values"]["monthly_tas"])[:, None], BY_ID[MEAN].params["threshold"])
@@ -39,6 +41,7 @@ def test_the_data_step_makes_the_season_the_curves_expect(family):
         assert load_family("agroforestry", family).roles[v] == "limiting"
 
 
+@pytest.mark.skipif(importlib.util.find_spec("xarray") is None, reason="the light install has no xarray")
 def test_a_year_too_cold_has_no_season_and_a_missing_month_is_unknown():
     cold = np.full((12, 1), -5.0)
     gap = np.full((12, 1), 20.0)

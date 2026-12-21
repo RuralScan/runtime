@@ -178,22 +178,22 @@ def thermal_season(monthly, threshold: float) -> tuple[np.ndarray, np.ndarray]:
     repository's reference code. A warm day is at or above `threshold`. With no warm day the mean is NaN and the
     count 0; a missing month makes both NaN.
     """
+    import xarray as xr
+
     monthly = np.asarray(monthly, dtype=float)
     lengths = np.array(MONTH_LENGTHS)
     centres = np.cumsum([0, *lengths[:-1]]) + (lengths + 1) / 2
     # Interpolation is linear in the monthly values, so a month's weight on each day is its unit vector interpolated.
-    weights = np.stack([np.interp(np.arange(1, 366), centres, np.eye(12)[m], period=365) for m in range(12)], axis=1)
-    days = np.zeros(monthly.shape[1:])
-    total = np.zeros(monthly.shape[1:])
-    for w in weights:                              # one day at a time keeps memory to a few grids
-        t = np.tensordot(w, monthly, axes=1)
-        warm = t >= threshold
-        days += warm
-        total += np.where(warm, t, 0.0)
+    weights = xr.DataArray([np.interp(np.arange(1, 366), centres, np.eye(12)[m], period=365) for m in range(12)],
+                           dims=("month", "day"))
+    months = xr.DataArray(monthly.reshape(12, -1), dims=("month", "cell")).chunk(cell=20_000)  # pieces: low memory
+    daily = xr.dot(weights, months, dim="month")
+    warm = daily >= threshold
+    days = warm.sum("day")
+    mean = daily.where(warm).sum("day").where(days > 0) / days
     known = ~np.isnan(monthly).any(axis=0)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        mean = np.where(known & (days > 0), total / days, np.nan)
-    return mean, np.where(known, days, np.nan)
+    mean, days = (v.values.reshape(known.shape) for v in xr.Dataset({"mean": mean, "days": days}).compute().values())
+    return np.where(known, mean, np.nan), np.where(known, days, np.nan)
 
 
 def hargreaves(tasmax: np.ndarray, tasmin: np.ndarray, latitude: np.ndarray) -> np.ndarray:
@@ -214,12 +214,14 @@ def _thermal_season(spec: VarSpec, ctx: LoadContext) -> VariableData:
     """The warm season's mean temperature or length (`output`), from 12 monthly files ({month} is 01 to 12)."""
     threshold = spec.params["threshold"]
 
+    def read(month: int) -> np.ndarray:
+        src, _ = hf.raster_source(spec.path.replace("{month}", f"{month:02d}"), ctx.order, ctx.local_roots, ctx.hf_mode)
+        return hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale,
+                                      nodata=spec.params.get("nodata", ()))
+
     def fetch():
-        months = []
-        for m in range(1, 13):
-            src, _ = hf.raster_source(spec.path.replace("{month}", f"{m:02d}"), ctx.order, ctx.local_roots, ctx.hf_mode)
-            months.append(hf.read_raster_to_grid(src, ctx.grid, spec.resample, scale=spec.scale,
-                                                 nodata=spec.params.get("nodata", ())))
+        with ThreadPoolExecutor(max_workers=12) as pool:        # the twelve files at once
+            months = list(pool.map(read, range(1, 13)))
         mean, days = thermal_season(np.stack(months) + spec.params.get("offset", 0.0), threshold)
         return {"mean": mean, "days": days}
 

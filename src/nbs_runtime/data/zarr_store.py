@@ -18,20 +18,13 @@ def _read(spec: VarSpec, grid: Grid):
 
 
 def _to_grid(values, grid: Grid) -> np.ndarray:
-    """A map on the store's own cells (north first), averaged onto the grid."""
+    """A map on the store's own cells, averaged onto the grid."""
+    import rioxarray  # noqa: F401  registers the .rio accessor
     from rasterio.enums import Resampling
-    from rasterio.transform import Affine
-    from rasterio.warp import reproject
 
-    step = abs(float(values.lon[1] - values.lon[0]))
-    west, north = float(values.lon[0]) - step / 2, float(values.lat[0]) + step / 2
-    minx, _, _, maxy = grid.bbox
-    out = np.full(grid.shape, np.nan, dtype=np.float32)
-    reproject(source=values.values.astype(np.float32), destination=out,
-              src_transform=Affine(step, 0, west, 0, -step, north), src_crs="EPSG:4326", src_nodata=np.nan,
-              dst_transform=Affine(grid.resolution_deg, 0, minx, 0, -grid.resolution_deg, maxy),
-              dst_crs="EPSG:4326", dst_nodata=np.nan, resampling=Resampling.average)
-    return out.astype(float)
+    on_cells = (values.astype("float32").rio.set_spatial_dims(x_dim="lon", y_dim="lat")
+                .rio.write_crs("EPSG:4326").rio.write_nodata(np.nan))
+    return on_cells.rio.reproject_match(grid.template(), resampling=Resampling.average).values.astype(float)
 
 
 def days_above(spec: VarSpec, grid: Grid) -> np.ndarray:

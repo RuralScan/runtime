@@ -13,7 +13,6 @@ set of road lines into a value per cell.
 """
 from __future__ import annotations
 
-import math
 import os
 import sqlite3
 from collections.abc import Mapping, Sequence
@@ -167,16 +166,12 @@ def read_raster_to_grid(source: str, grid: Grid, resampling: str = "average", sc
     `blank` is the value of the pixels the file marks as no data, when that means none of the thing measured.
     """
     import rasterio
+    import rioxarray
     from rasterio.enums import Resampling
-    from rasterio.transform import Affine
-    from rasterio.warp import reproject, transform_bounds
-    from rasterio.windows import Window, from_bounds
+    from rasterio.warp import transform_bounds
+    from rioxarray.exceptions import NoDataInBounds
 
     method = Resampling[resampling]          # rasterio's names: average, mode, nearest, bilinear, max, ...
-    minx, _, _, maxy = grid.bbox
-    r = grid.resolution_deg
-    dst_transform = Affine(r, 0.0, minx, 0.0, -r, maxy)
-    dst = np.full(grid.shape, np.nan, dtype=np.float32)
     env = {"CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif,.tiff,.bil,.hdr,.stx", "GDAL_HTTP_MAX_RETRY": "3",
            "GDAL_HTTP_RETRY_DELAY": "2"}
     if source.lower().endswith((".tif", ".tiff")):
@@ -187,41 +182,29 @@ def read_raster_to_grid(source: str, grid: Grid, resampling: str = "average", sc
     if token and source.startswith("/vsicurl/"):                       # a private dataset
         env["GDAL_HTTP_HEADERS"] = f"Authorization: Bearer {token}"
     try:
-        with rasterio.Env(**env), rasterio.open(source) as src:
-            src_nodata = src.nodata
-            if settings or blank is not None:
-                crs = src.crs or "EPSG:4326"
-                # one pixel more on every side, so the cells at the edge see all the pixels they overlap
-                window = from_bounds(*transform_bounds("EPSG:4326", crs, *grid.bbox), src.transform)
-                window = Window(math.floor(window.col_off) - 1, math.floor(window.row_off) - 1,
-                                math.ceil(window.width) + 3, math.ceil(window.height) + 3)
-                fine = src.read(1, window=window, boundless=True, masked=True).astype(float)
-                fine = fine.filled(np.nan if blank is None else blank) * scale
-                for value in nodata:
-                    fine[np.isclose(fine, value * scale)] = np.nan
-                if settings:
-                    fine, method = per_pixel.on_array(fine, **settings), Resampling.average
-                reproject(
-                    source=fine, destination=dst,
-                    src_transform=src.window_transform(window), src_crs=crs, src_nodata=np.nan,
-                    dst_transform=dst_transform, dst_crs="EPSG:4326", dst_nodata=np.nan, resampling=method,
-                )
-                return dst.astype(float)
-            reproject(
-                source=rasterio.band(src, 1), destination=dst, dst_transform=dst_transform, dst_crs="EPSG:4326",
-                src_crs=src.crs or "EPSG:4326", src_nodata=src_nodata, dst_nodata=np.nan, resampling=method,
-            )
+        # masked: the file's no data becomes NaN. No lock: each call opens its own file, so calls can run in parallel
+        with rasterio.Env(**env), rioxarray.open_rasterio(source, masked=True, lock=False) as opened:
+            raster = opened.isel(band=0, drop=True)
+            if raster.rio.crs is None:
+                raster = raster.rio.write_crs("EPSG:4326")
+            # only the part under the grid, one file pixel wider, so the edge cells see every pixel they overlap
+            pad = max(abs(r) for r in raster.rio.resolution())
+            minx, miny, maxx, maxy = transform_bounds("EPSG:4326", raster.rio.crs, *grid.bbox)
+            fine = raster.rio.clip_box(minx - pad, miny - pad, maxx + pad, maxy + pad).astype("float32").load()
+    except NoDataInBounds:
+        return np.full(grid.shape, np.nan if blank is None else blank * scale)
     except OSError as exc:
         if source.startswith("/vsicurl/"):
             raise OSError(f"could not read {source} over HTTP: {exc}. Check the network, or set HF_MODE = 'download' "
                           "to fetch the file once instead.") from exc
         raise
-    out = dst.astype(float)
-    for value in nodata:
-        out[np.isclose(out, value)] = np.nan
-    if src_nodata is not None and not np.isnan(src_nodata):
-        out[np.isclose(out, src_nodata)] = np.nan
-    return out * scale
+    values = (fine.values if blank is None else np.nan_to_num(fine.values, nan=blank)) * scale
+    for value in nodata:                     # values that mean "no data" without the file saying so
+        values[np.isclose(values, value * scale)] = np.nan
+    if settings:
+        values, method = per_pixel.on_array(values, **settings), Resampling.average
+    fine = fine.copy(data=values.astype("float32")).rio.write_nodata(np.nan)
+    return fine.rio.reproject_match(grid.template(), resampling=method).values.astype(float)
 
 
 # ------------------------------------------------------------------ HWSD v2 drainage
@@ -282,19 +265,15 @@ def drainage_from_smu(smu: np.ndarray, lookup: dict[int, float]) -> np.ndarray:
 
 
 # ------------------------------------------------------------------ roads
-def utm_epsg(lon: float, lat: float) -> int:
-    """The WGS 84 / UTM zone covering a point (north 326xx, south 327xx)."""
-    zone = math.floor((lon + 180.0) / 6.0) % 60 + 1
-    return (32600 if lat >= 0 else 32700) + zone
-
-
-def _cell_centres_m(grid: Grid, epsg: int):
-    """The cell centres as points in a metric projection, row by row."""
+def _cell_centres_m(grid: Grid):
+    """The cell centres as points in the grid's UTM zone, row by row, and that zone."""
     import geopandas as gpd
 
     lon, lat = grid.cell_centres()
     xs, ys = np.meshgrid(lon, lat)
-    return gpd.GeoSeries(gpd.points_from_xy(xs.ravel(), ys.ravel()), crs="EPSG:4326").to_crs(epsg=epsg).values
+    centres = gpd.GeoSeries(gpd.points_from_xy(xs.ravel(), ys.ravel()), crs="EPSG:4326")
+    utm = centres.estimate_utm_crs()
+    return centres.to_crs(utm).values, utm
 
 
 def _count_within_km(lon, lat, grid: Grid, radius_km: float) -> np.ndarray:
@@ -305,9 +284,9 @@ def _count_within_km(lon, lat, grid: Grid, radius_km: float) -> np.ndarray:
     minx, miny, maxx, maxy = grid.bbox
     pad = radius_km / 100 + 0.1                                   # degrees, more than the radius anywhere
     near = (lon >= minx - pad) & (lon <= maxx + pad) & (lat >= miny - pad) & (lat <= maxy + pad)
-    epsg = utm_epsg((minx + maxx) / 2, (miny + maxy) / 2)
-    points = gpd.GeoSeries(gpd.points_from_xy(lon[near], lat[near]), crs="EPSG:4326").to_crs(epsg=epsg)
-    cells, _ = STRtree(points.values).query(_cell_centres_m(grid, epsg), predicate="dwithin", distance=radius_km * 1000)
+    centres, utm = _cell_centres_m(grid)
+    points = gpd.GeoSeries(gpd.points_from_xy(lon[near], lat[near]), crs="EPSG:4326").to_crs(utm)
+    cells, _ = STRtree(points.values).query(centres, predicate="dwithin", distance=radius_km * 1000)
     return np.bincount(cells, minlength=grid.width * grid.height).reshape(grid.shape).astype(float)
 
 
@@ -349,10 +328,8 @@ def road_distance_km(shapefile: Path | str, grid: Grid, pad_deg: float = 0.5,
         roads = roads[roads["fclass"].isin(list(fclasses))]
     if roads.empty:
         raise ValueError(f"no road lines near this area in {shapefile}: check the file covers it")
-    epsg = utm_epsg((minx + maxx) / 2, (miny + maxy) / 2)
-    roads_m = roads.to_crs(epsg=epsg)
-    tree = STRtree(roads_m.geometry.values)
-    _, dist = tree.query_nearest(_cell_centres_m(grid, epsg), return_distance=True, all_matches=False)
+    centres, utm = _cell_centres_m(grid)
+    _, dist = STRtree(roads.to_crs(utm).geometry.values).query_nearest(centres, return_distance=True, all_matches=False)
     return (np.asarray(dist, dtype=float) / 1000.0).reshape(grid.shape)
 
 
@@ -361,6 +338,7 @@ def road_density(shapefile: Path | str, grid: Grid, piece_deg: float = 0.0005) -
     piece's length is added to the cell its middle falls in, so a piece rarely straddles two cells."""
     import geopandas as gpd
     import shapely
+    from rasterio.transform import rowcol
 
     roads = gpd.read_file(str(shapefile), bbox=grid.bbox).explode()
     if roads.empty:
@@ -372,8 +350,7 @@ def road_density(shapefile: Path | str, grid: Grid, piece_deg: float = 0.0005) -
     lon, lat = ((start + end) / 2).T
     step = end - start
     km = np.hypot(step[:, 0] * 111.32 * np.cos(np.radians(lat)), step[:, 1] * 110.57)
-    size, _, west, _, _, north = grid.crs_transform
-    row, col = ((north - lat) / size).astype(int), ((lon - west) / size).astype(int)
+    row, col = (np.asarray(index) for index in rowcol(grid.transform, lon, lat))
     inside = (row >= 0) & (row < grid.shape[0]) & (col >= 0) & (col < grid.shape[1])
     total = np.zeros(grid.shape)
     np.add.at(total, (row[inside], col[inside]), km[inside])
@@ -409,12 +386,11 @@ def area_values_to_grid(polygons: Path | str, key: str, values: Mapping[str, flo
     """
     import geopandas as gpd
     from rasterio.features import rasterize
-    from rasterio.transform import Affine
 
     areas = gpd.read_file(polygons, bbox=tuple(grid.bbox), columns=[key])
     areas = areas[areas[key].isin(values) & ~areas.geometry.isna()]
     out = np.full(grid.shape, np.nan)                            # float64: a value on a class limit must stay on it
     if len(areas):
         rasterize(((geometry, float(values[name])) for geometry, name in zip(areas.geometry, areas[key], strict=True)),
-                  out=out, transform=Affine(*grid.crs_transform))
+                  out=out, transform=grid.transform)
     return out, len(areas)
