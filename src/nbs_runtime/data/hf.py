@@ -13,7 +13,6 @@ set of road lines into a value per cell.
 """
 from __future__ import annotations
 
-import math
 import os
 import sqlite3
 from collections.abc import Mapping, Sequence
@@ -265,19 +264,15 @@ def drainage_from_smu(smu: np.ndarray, lookup: dict[int, float]) -> np.ndarray:
 
 
 # ------------------------------------------------------------------ roads
-def utm_epsg(lon: float, lat: float) -> int:
-    """The WGS 84 / UTM zone covering a point (north 326xx, south 327xx)."""
-    zone = math.floor((lon + 180.0) / 6.0) % 60 + 1
-    return (32600 if lat >= 0 else 32700) + zone
-
-
-def _cell_centres_m(grid: Grid, epsg: int):
-    """The cell centres as points in a metric projection, row by row."""
+def _cell_centres_m(grid: Grid):
+    """The cell centres as points in the grid's UTM zone, row by row, and that zone."""
     import geopandas as gpd
 
     lon, lat = grid.cell_centres()
     xs, ys = np.meshgrid(lon, lat)
-    return gpd.GeoSeries(gpd.points_from_xy(xs.ravel(), ys.ravel()), crs="EPSG:4326").to_crs(epsg=epsg).values
+    centres = gpd.GeoSeries(gpd.points_from_xy(xs.ravel(), ys.ravel()), crs="EPSG:4326")
+    utm = centres.estimate_utm_crs()
+    return centres.to_crs(utm).values, utm
 
 
 def _count_within_km(lon, lat, grid: Grid, radius_km: float) -> np.ndarray:
@@ -288,9 +283,9 @@ def _count_within_km(lon, lat, grid: Grid, radius_km: float) -> np.ndarray:
     minx, miny, maxx, maxy = grid.bbox
     pad = radius_km / 100 + 0.1                                   # degrees, more than the radius anywhere
     near = (lon >= minx - pad) & (lon <= maxx + pad) & (lat >= miny - pad) & (lat <= maxy + pad)
-    epsg = utm_epsg((minx + maxx) / 2, (miny + maxy) / 2)
-    points = gpd.GeoSeries(gpd.points_from_xy(lon[near], lat[near]), crs="EPSG:4326").to_crs(epsg=epsg)
-    cells, _ = STRtree(points.values).query(_cell_centres_m(grid, epsg), predicate="dwithin", distance=radius_km * 1000)
+    centres, utm = _cell_centres_m(grid)
+    points = gpd.GeoSeries(gpd.points_from_xy(lon[near], lat[near]), crs="EPSG:4326").to_crs(utm)
+    cells, _ = STRtree(points.values).query(centres, predicate="dwithin", distance=radius_km * 1000)
     return np.bincount(cells, minlength=grid.width * grid.height).reshape(grid.shape).astype(float)
 
 
@@ -332,10 +327,8 @@ def road_distance_km(shapefile: Path | str, grid: Grid, pad_deg: float = 0.5,
         roads = roads[roads["fclass"].isin(list(fclasses))]
     if roads.empty:
         raise ValueError(f"no road lines near this area in {shapefile}: check the file covers it")
-    epsg = utm_epsg((minx + maxx) / 2, (miny + maxy) / 2)
-    roads_m = roads.to_crs(epsg=epsg)
-    tree = STRtree(roads_m.geometry.values)
-    _, dist = tree.query_nearest(_cell_centres_m(grid, epsg), return_distance=True, all_matches=False)
+    centres, utm = _cell_centres_m(grid)
+    _, dist = STRtree(roads.to_crs(utm).geometry.values).query_nearest(centres, return_distance=True, all_matches=False)
     return (np.asarray(dist, dtype=float) / 1000.0).reshape(grid.shape)
 
 
@@ -392,12 +385,11 @@ def area_values_to_grid(polygons: Path | str, key: str, values: Mapping[str, flo
     """
     import geopandas as gpd
     from rasterio.features import rasterize
-    from rasterio.transform import Affine
 
     areas = gpd.read_file(polygons, bbox=tuple(grid.bbox), columns=[key])
     areas = areas[areas[key].isin(values) & ~areas.geometry.isna()]
     out = np.full(grid.shape, np.nan)                            # float64: a value on a class limit must stay on it
     if len(areas):
         rasterize(((geometry, float(values[name])) for geometry, name in zip(areas.geometry, areas[key], strict=True)),
-                  out=out, transform=Affine(*grid.crs_transform))
+                  out=out, transform=grid.transform)
     return out, len(areas)
