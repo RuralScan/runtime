@@ -8,20 +8,20 @@ version = "0.0.1"
 description = "Runtime for NbS Rural Scan: applies the evidence skill's recipes to spatial data (suitability, approach 3)."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []                      # core logic is pure Python on purpose
+dependencies = ["numpy", "scipy"]
 
 [project.optional-dependencies]
-geo = ["numpy", "rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "scipy"]
+geo = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "pandas"]
 gee = ["earthengine-api", "xee", "xarray"]
 zarr = ["xarray", "zarr", "fsspec", "aiohttp", "rasterio"]
 hf  = ["huggingface_hub"]
 viz = ["matplotlib"]
-panel = ["matplotlib", "ipywidgets"]   # the interactive panel of the guide notebook
+panel = ["matplotlib", "ipywidgets", "ipython"]   # the interactive panel of the guide notebook
 
-audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray", "zarr", "fsspec", "aiohttp", "ipywidgets", "scipy"]
+audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray", "zarr", "fsspec", "aiohttp", "ipywidgets", "ipython", "pandas"]
 
 [dependency-groups]
-dev = ["pytest", "ruff", "ty", "numpy", "ipykernel", "scipy"]
+dev = ["pytest", "ruff", "ty", "ipykernel"]
 
 
 [tool.setuptools.packages.find]

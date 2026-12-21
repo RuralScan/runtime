@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from nbs_runtime.recipes import load_family
-from nbs_runtime.sensitivity import dirichlet, equal_weights, leave_one_out, rankdata, spearman
+from nbs_runtime.sensitivity import dirichlet, equal_weights, leave_one_out, spearman
 from nbs_runtime.suitability import compute
 from recipe_helpers import toy_family
 
@@ -23,7 +23,6 @@ def setup(tmp_path):
 
 
 def test_rank_helpers():
-    assert list(rankdata(np.array([3, 1, 1, 2]))) == [4, 1.5, 1.5, 3]
     assert spearman(np.arange(10), np.arange(10) ** 2) == pytest.approx(1.0)
 
 
