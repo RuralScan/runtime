@@ -1,4 +1,4 @@
-# The nine variables that describe the opportunity space, and how each is put into four classes:
+# The variables that describe the opportunity space, and how each is put into four classes:
 # none or very little, low, medium, high. A place with no data is "not assessed", never "none".
 #
 # The meaning of the classes is agreed in RuralScan/method (priority/visual-scope.md, read at the commit of
@@ -148,3 +148,27 @@ medium = [2]
 high = [3, 4, -1]
 status = "approved 25 November 2026"
 decision = "priority/research/2026-11-25-water-stress-four-classes.md"
+
+# Coastal flooding and cyclones are not among the method's nine. They are here so the practices that protect
+# people from them (mangroves) can be weighted; T6 gives every other practice a weight of 0 for them.
+[coastal_flood_hazard]
+label = "Coastal flooding"
+measure = "Depth of a 1-in-25-year coastal flood in 2050"
+unit = "m"
+layer = "coastal_flood_hazard"
+low = "> 0"
+medium = "> 0.5"
+high = "> 1"
+below_low = "none"
+status = "set by the project 20 December 2026; medium starts at the project-risk flag; to revisit"
+
+[wind_cyclone_hazard]
+label = "Cyclones"
+measure = "Wind speed of a 1-in-50-year cyclone, 10-minute mean"
+unit = "m/s"
+layer = "wind_cyclone_hazard"
+low = ">= 18"
+medium = ">= 29"
+high = ">= 44"
+below_low = "none"
+status = "set by the project 20 December 2026: tropical storm, category 1 and category 3 in 10-minute wind; to revisit"

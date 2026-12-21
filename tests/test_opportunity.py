@@ -50,11 +50,12 @@ def write(tmp_path, text):
 
 def test_the_nine_variables_of_the_method_are_there(rules):
     assert list(rules) == ["drought_hazard", "flood_hazard", "soil_erosion_risk", "heat_stress_hazard", "rural_poverty",
-                           "food_insecurity", "biodiversity_priority", "carbon_sequestration_potential", "water_stress"]
+                           "food_insecurity", "biodiversity_priority", "carbon_sequestration_potential", "water_stress",
+                           "coastal_flood_hazard", "wind_cyclone_hazard"]
     assert {v for v, r in rules.items() if r.ready} == {"flood_hazard", "heat_stress_hazard", "rural_poverty",
-                                                       "water_stress"}
+                                                       "water_stress", "coastal_flood_hazard", "wind_cyclone_hazard"}
     for r in rules.values():
-        assert r.label and r.measure and r.status and r.decision          # each says where its rule stands
+        assert r.label and r.measure and r.status          # each says where its rule stands
         assert r.ready or r.missing                                        # and, without data, why
 
 
@@ -305,7 +306,7 @@ def test_the_figure_of_the_classes_is_written(rules, tmp_path):
 @requires_method
 def test_the_limits_written_here_are_those_of_the_method_files():
     bundle = json.loads((opp.METHOD_DIR / "priority" / "classifications" / "rules.json").read_text(encoding="utf-8"))
-    assert [v["variable_id"] for v in bundle["visual_variables"]] == list(opp.read_rules("HTI"))
+    assert [v["variable_id"] for v in bundle["visual_variables"]] == list(opp.read_rules("HTI"))[:9]
     by_id = {r["classification_id"]: r for r in bundle["rules"]}
     for country, rule_id in (("ETH", "poverty_wb_lic"), ("HTI", "poverty_wb_lmc"), ("BRA", "poverty_wb_umc")):
         ours = opp.read_rules(country)["rural_poverty"]

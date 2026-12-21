@@ -49,6 +49,7 @@ country = "HTI"             # three-letter code: the poverty limits depend on th
                             # When [aoi] is an official boundary, its country is used instead.
 exposure = true             # true: hazard x exposure, the people exposed to hazards the practice can reduce count
                             # in the priority (people_exposed). false: the hazard classes alone
+# buffers = { coastal_flood_hazard = 1000 }   # metres: class a cell on the land around it, for a benefit felt nearby
 
 [priority]                  # where to start inside the opportunity space
 weights = {}                # how much each opportunity variable counts, e.g. { flood_hazard = 2, rural_poverty = 1 }.

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from scipy.ndimage import uniform_filter
 
 from .data.variables_loader import LoadContext, keeps_its_pixels, load_variable
 from .grid import Grid
@@ -247,10 +248,12 @@ def _shares_on_cells(rule: Rule, ctx: LoadContext) -> tuple[np.ndarray, Any]:
     return shares, data
 
 
-def classify(rules: Mapping[str, Rule], ctx: LoadContext, inside: np.ndarray | None = None) -> dict[str, Classified]:
+def classify(rules: Mapping[str, Rule], ctx: LoadContext, inside: np.ndarray | None = None,
+             buffers: Mapping[str, float] | None = None) -> dict[str, Classified]:
     """Every variable on the grid. A variable without data, or whose layer fails, is not assessed and says why.
 
-    `inside` (True in the study area) leaves the cells outside it not assessed.
+    `inside` (True in the study area) leaves the cells outside it not assessed. `buffers` (variable -> metres, from
+    the run file) classes a cell on the area within that distance, for a benefit felt nearby.
     """
     out = {}
     blank = np.full(ctx.grid.shape, NOT_ASSESSED, dtype=np.int8)
@@ -270,6 +273,17 @@ def classify(rules: Mapping[str, Rule], ctx: LoadContext, inside: np.ndarray | N
         notes = list(data.notes)
         if not keeps_its_pixels(spec):
             notes.append("classified on the grid cells: the layer has no finer pixels of its own")
+        buffer_m = (buffers or {}).get(variable, 0)
+        cells = round(buffer_m / ctx.grid.resolution_m)
+        if cells:      # the share of each class over the assessed cells around: outside the study area is not counted
+            known = ~np.isnan(shares)
+            size = (1, 2 * cells + 1, 2 * cells + 1)
+            total = uniform_filter(np.where(known, shares, 0.0), size, mode="constant")
+            count = uniform_filter(known.astype(float), size, mode="constant")
+            shares = np.where(known, total / np.maximum(count, 1e-12), np.nan)
+            notes.append(f"classed on the area within {cells} cells ({buffer_m:g} m), inside the study area")
+        elif buffer_m:
+            notes.append(f"the {buffer_m:g} m buffer is smaller than a cell, so it is not applied")
         out[variable] = Classified(rule, cell_classes(shares, rule.min_share), shares, origin=data.origin,
                                    dataset=spec.dataset, notes=notes)
     return out

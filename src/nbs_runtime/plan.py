@@ -181,6 +181,9 @@ def _opportunity_space(cfg: RunConfig, p: Plan) -> None:
     if waiting:
         p.warnings.append(f"opportunity: {len(variables) - len(waiting)} of {len(variables)} variables can be "
                           f"classified; not assessed in this run: {', '.join(waiting)}")
+    if set(cfg.opportunity.buffers) - set(variables):
+        p.holds.append(f"opportunity: buffers name no opportunity variable "
+                       f"{', '.join(sorted(set(cfg.opportunity.buffers) - set(variables)))}")
     weighted = {v for v, w in cfg.priority.weights.items() if w > 0}
     if weighted - set(variables):
         p.holds.append(f"priority: no opportunity variable called {', '.join(sorted(weighted - set(variables)))}; "

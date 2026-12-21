@@ -11,17 +11,17 @@ requires-python = ">=3.11"
 dependencies = []                      # core logic is pure Python on purpose
 
 [project.optional-dependencies]
-geo = ["numpy", "rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "pandas", "xarray", "pyet"]
+geo = ["numpy", "rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "scipy", "pandas", "xarray", "pyet"]
 gee = ["earthengine-api", "xee", "xarray"]
 zarr = ["xarray", "zarr", "fsspec", "aiohttp", "rasterio"]
 hf  = ["huggingface_hub"]
 viz = ["matplotlib"]
 panel = ["matplotlib", "ipywidgets"]   # the interactive panel of the guide notebook
 
-audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray", "zarr", "fsspec", "aiohttp", "ipywidgets"]
+audit = ["rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "huggingface_hub", "matplotlib", "earthengine-api", "xee", "xarray", "zarr", "fsspec", "aiohttp", "ipywidgets", "scipy"]
 
 [dependency-groups]
-dev = ["pytest", "ruff", "ty", "numpy", "ipykernel"]
+dev = ["pytest", "ruff", "ty", "numpy", "ipykernel", "scipy"]
 
 
 [tool.setuptools.packages.find]
