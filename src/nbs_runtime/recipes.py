@@ -36,7 +36,6 @@ EVIDENCE_DIR = REPO_ROOT / "evidence"
 EVIDENCE_CONFIG = REPO_ROOT / "config" / "evidence.toml"
 RECIPES_ROOT = EVIDENCE_DIR / "runtime_inputs" / "t4" / "curves"
 ROLES_PATH = REPO_ROOT / "config" / "roles.toml"
-UNASSESSED_FILE = "unassessed.md"     # a family the evidence leaves unscored on purpose, and why
 NO_LIMIT = "none"                  # valid_range: no limit on that side
 
 ROLES = ("limiting", "modulating")
@@ -48,16 +47,6 @@ WEIGHT_MODES = ("recipe", "equal")
 
 class RecipeError(ValueError):
     """A curve, the role table or a family is not usable."""
-
-
-class Unassessed(RecipeError):
-    """A family the evidence leaves unscored on purpose: no curves, and an unassessed.md that says why, with the local
-    guidance. Not the same as a missing folder or file, which stays a plain RecipeError."""
-
-    def __init__(self, nbs: str, family: str, path: Path):
-        super().__init__(f"{nbs}/{family} is unassessed by the evidence: no score, ranking or eligibility map. "
-                         f"Why, and the local guidance: {path}")
-        self.reason = path.read_text(encoding="utf-8")
 
 
 @dataclass(frozen=True)
@@ -302,8 +291,7 @@ def _curve_files(folder: Path) -> list[Path]:
 
 
 def discover(root: Path | str = RECIPES_ROOT) -> dict[tuple[str, str], list[Path]]:
-    """Every <nbs>/<family> folder under root and its curve files. Families without curves are left out;
-    those the evidence leaves unscored on purpose are listed by `unassessed`."""
+    """Every <nbs>/<family> folder under root and its curve files."""
     root = Path(root)
     found: dict[tuple[str, str], list[Path]] = {}
     for folder in sorted(p for p in root.glob("*/*") if p.is_dir()):
@@ -311,12 +299,6 @@ def discover(root: Path | str = RECIPES_ROOT) -> dict[tuple[str, str], list[Path
         if files:
             found[(folder.parent.name, folder.name)] = files
     return found
-
-
-def unassessed(root: Path | str = RECIPES_ROOT) -> dict[tuple[str, str], str]:
-    """Every <nbs>/<family> the evidence leaves unscored on purpose, with its reason and local guidance."""
-    return {(p.parent.parent.name, p.parent.name): p.read_text(encoding="utf-8")
-            for p in sorted(Path(root).glob(f"*/*/{UNASSESSED_FILE}")) if not _curve_files(p.parent)}
 
 
 def _pick(variants: list[Recipe], unit: str | None) -> Recipe:
@@ -338,8 +320,10 @@ def load_family(nbs: str, family: str, root: Path | str = RECIPES_ROOT,
     """
     folder = Path(root) / nbs / family
     files = _curve_files(folder) if folder.is_dir() else []
-    if not files and (folder / UNASSESSED_FILE).is_file():
-        raise Unassessed(nbs, family, folder / UNASSESSED_FILE)
+    unassessed = folder / "unassessed.md"     # the evidence leaves this family unscored on purpose, and says why
+    if not files and unassessed.is_file():
+        raise RecipeError(f"{nbs}/{family} is unassessed by the evidence: no score, ranking or eligibility map. "
+                          f"Why, and the local guidance: {unassessed}")
     if not files:
         hint = " (run `uv run python scripts/pull_evidence.py`)" if Path(root) == RECIPES_ROOT else ""
         raise RecipeError(f"no curves in {folder}{hint}")
