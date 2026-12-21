@@ -54,13 +54,12 @@ note = "Dry land cannot be confirmed with this map, so no cell is ever 'none': a
 label = "Soil erosion"
 measure = "Soil lost to water erosion, modelled, in tonnes per hectare a year"
 unit = "t/ha a year"
-layer = ""
-missing = "The GloSEM soil-loss raster is not connected yet: it is downloaded by hand from the European Soil Data Centre."
-low = "> 1"
-medium = "> 3"
-high = "> 5"
+layer = "soil_loss"
+low = "> 20"
+medium = "> 50"
+high = "> 100"
 below_low = "none"
-status = "approved 25 November 2026"
+status = "set by the project 20 December 2026 for GloSEM 1.3 on Haiti's cropland, where the approved limits (> 1, > 3, > 5) put 97 % of cells in high; to revisit"
 decision = "priority/research/2026-11-25-soil-erosion-global-classes.md"
 
 [heat_stress_hazard]

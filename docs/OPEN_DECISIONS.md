@@ -68,9 +68,9 @@ Four of the nine have data and are classified: flooding, heat, poverty and water
   insecurity; drought, heat, flood, biodiversity, carbon and acute food insecurity are approved in research
   notes only. All nine are copied into `config/opportunity.toml`, and a test compares the copies with
   `rules.json` where it has them. Every rule is still `runtime_ready = false`, so results are provisional.
-- [ ] **Four variables without data.** (Drought now reads FAO's historic drought frequency, the World Bank's
-  copy.) Soil erosion: the GloSEM raster is downloaded by hand, and which product (100 m cropland only, or 25 km)
-  is open. Food insecurity: the IPC outlines of Haiti are incomplete. Biodiversity: the Key Biodiversity
+- [ ] **Three variables without data.** (Drought now reads FAO's historic drought frequency, the World Bank's
+  copy. Soil erosion reads a Haiti cut of GloSEM 1.3, cropland only, with limits of 20, 50 and 100 t/ha a year
+  set by the project, since the approved 1, 3 and 5 put 97 % of Haiti's cropland in high.) Food insecurity: the IPC outlines of Haiti are incomplete. Biodiversity: the Key Biodiversity
   Area outlines are not available. Carbon: the soil and woody layers are not connected, their combination
   is a proposal, and method pull request #153 is not in `main`. Who connects each one?
 - [ ] **Names.** `food_insecurity` is not in VONT. The catalog has a fifth group, "Opportunity space", with
