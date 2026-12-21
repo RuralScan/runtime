@@ -345,3 +345,17 @@ def test_future_climate_sources_hargreaves_and_flag():
     in_space = np.array([True, True, False])
     flagged = future.flag(in_space, np.array([4, 2, 4]), (3, 4))
     assert flagged[:2].tolist() == [0.0, 1.0] and np.isnan(flagged[2])
+
+
+def test_t3_warnings_put_serious_threats_first_and_skip_none(monkeypatch):
+    from nbs_runtime import plan as plan_module
+
+    rows = {"drought_hazard": {"sensitivity": "low", "confidence": "medium"},
+            "flood_hazard": {"sensitivity": "none", "confidence": "high"},
+            "fire_hazard": {"sensitivity": "high", "confidence": "low", "exposure": "fire on young stands"}}
+    monkeypatch.setattr(plan_module, "threats", lambda nbs, family: rows)
+    warnings = [w for w in plan(RunConfig.load(CFG)).warnings if "the threat of" in w]
+    assert warnings[0].startswith("project risk (serious): the threat of fire_hazard to agroforestry is high "
+                                  "for fire on young stands (low confidence")
+    assert "drought_hazard" in warnings[-1] and not warnings[-1].startswith("project risk (serious)")
+    assert not any("flood_hazard" in w for w in warnings)
