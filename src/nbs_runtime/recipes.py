@@ -171,6 +171,16 @@ def evidence_commit(evidence_dir: Path | str = EVIDENCE_DIR) -> str | None:
     return out.stdout.strip() or None
 
 
+def evidence_changes(evidence_dir: Path | str = EVIDENCE_DIR) -> list[str]:
+    """Files in the evidence checkout that differ from its commit, such as curves a user edited or added."""
+    try:
+        out = subprocess.run(["git", "-C", str(evidence_dir), "status", "--porcelain", "--untracked-files=all"],
+                             capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return []
+    return [line[3:] for line in out.stdout.splitlines()]
+
+
 def pinned_commit(config: Path | str = EVIDENCE_CONFIG) -> str | None:
     """The commit config/evidence.toml asks for."""
     path = Path(config)
@@ -257,7 +267,8 @@ class Family:
         return {
             "nbs": self.nbs,
             "family": self.family,
-            "evidence": {"repo_commit": evidence_commit(), "pinned_commit": pinned_commit()},
+            "evidence": {"repo_commit": evidence_commit(), "pinned_commit": pinned_commit(),
+                         "changed_locally": evidence_changes()},
             "curves": {r.variable: {"file": r.path.name, "sha256": r.sha256, "unit": r.unit,
                                     "valid_range": [_json_bound(b) for b in r.valid_range]}
                        for r in self.recipes},
@@ -309,6 +320,10 @@ def load_family(nbs: str, family: str, root: Path | str = RECIPES_ROOT,
     """
     folder = Path(root) / nbs / family
     files = _curve_files(folder) if folder.is_dir() else []
+    unassessed = folder / "unassessed.md"     # the evidence leaves this family unscored on purpose, and says why
+    if not files and unassessed.is_file():
+        raise RecipeError(f"{nbs}/{family} is unassessed by the evidence: no score, ranking or eligibility map. "
+                          f"Why, and the local guidance: {unassessed}")
     if not files:
         hint = " (run `uv run python scripts/pull_evidence.py`)" if Path(root) == RECIPES_ROOT else ""
         raise RecipeError(f"no curves in {folder}{hint}")

@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 dependencies = []                      # core logic is pure Python on purpose
 
 [project.optional-dependencies]
-geo = ["numpy", "rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "scipy"]
+geo = ["numpy", "rasterio", "geopandas", "shapely", "pyproj", "pyarrow", "scipy", "pandas", "xarray", "pyet"]
 gee = ["earthengine-api", "xee", "xarray"]
 zarr = ["xarray", "zarr", "fsspec", "aiohttp", "rasterio"]
 hf  = ["huggingface_hub"]

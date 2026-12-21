@@ -35,7 +35,8 @@ def test_the_groups_follow_the_ones_you_asked_for():
 
 
 def test_scale_factors_and_labels():
-    assert V.BY_ID["aridity_index"].scale == 0.0001
+    temperature = V.BY_ID["mean_annual_temperature"]
+    assert temperature.scale == 0.1 and temperature.params["offset"] == -273.15
     for v in V.CATALOG:
         if v.kind == "categorical":
             assert v.class_labels
